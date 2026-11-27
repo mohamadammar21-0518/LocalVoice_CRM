@@ -8,12 +8,17 @@ import { studioService } from "./crm/service";
 import type { TrpcContext } from "./_core/context";
 
 export async function resolveProposalContacts(userId: number, proposal: Proposal): Promise<ReviewedProposal> {
+  // Share identical lookups only within this owner-bound proposal; never cache
+  // contact data across users or subsequent requests.
+  const lookups = new Map<string, ReturnType<typeof searchContacts>>();
   const actions = await Promise.all(proposal.actions.map(async action => {
     // blueprint_action has no contactName — skip contact resolution
     if (action.type === "blueprint_action") {
       return { ...action, candidates: [] };
     }
-    const matches = action.contactName?.trim() ? await searchContacts(userId, action.contactName.trim(), 20) : [];
+    const name = action.contactName?.trim();
+    if (name && !lookups.has(name)) lookups.set(name, searchContacts(userId, name, 20));
+    const matches = name ? await lookups.get(name)! : [];
     const exact = matches.filter(contact => `${contact.firstName} ${contact.lastName}`.toLowerCase() === action.contactName?.trim().toLowerCase());
     const selected = exact.length === 1 ? exact[0] : exact.length === 0 && matches.length === 1 ? matches[0] : null;
     return { ...action, contactId: selected?.id ?? null, candidates: matches.map(contact => ({ id: contact.id, name: `${contact.firstName} ${contact.lastName}`, company: contact.company, email: contact.email })) };

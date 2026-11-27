@@ -1,0 +1,362 @@
+[
+  {
+    "id": "crm-01",
+    "language": "en",
+    "category": "find",
+    "prompt": "Find contact Maya Chen",
+    "expectedKind": "contacts",
+    "contactName": "Maya Chen",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-02",
+    "language": "en",
+    "category": "note",
+    "prompt": "Add a note for Maya Chen that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Maya Chen",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-03",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Create a follow-up for Maya Chen tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Maya Chen",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-04",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Show open tasks for Maya Chen",
+    "expectedKind": "tasks",
+    "contactName": "Maya Chen",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-05",
+    "language": "en",
+    "category": "history",
+    "prompt": "Show history for Maya Chen",
+    "expectedKind": "history",
+    "contactName": "Maya Chen",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-06",
+    "language": "en",
+    "category": "find",
+    "prompt": "Please Find contact Maya Chen",
+    "expectedKind": "contacts",
+    "contactName": "Maya Chen",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-07",
+    "language": "en",
+    "category": "note",
+    "prompt": "Please Add a note for Maya Chen that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Maya Chen",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-08",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Please Create a follow-up for Maya Chen tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Maya Chen",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-09",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Please Show open tasks for Maya Chen",
+    "expectedKind": "tasks",
+    "contactName": "Maya Chen",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-10",
+    "language": "en",
+    "category": "history",
+    "prompt": "Please Show history for Maya Chen",
+    "expectedKind": "history",
+    "contactName": "Maya Chen",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-11",
+    "language": "en",
+    "category": "find",
+    "prompt": "Find contact Jonas Meyer",
+    "expectedKind": "contacts",
+    "contactName": "Jonas Meyer",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-12",
+    "language": "en",
+    "category": "note",
+    "prompt": "Add a note for Jonas Meyer that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Jonas Meyer",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-13",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Create a follow-up for Jonas Meyer tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Jonas Meyer",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-14",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Show open tasks for Jonas Meyer",
+    "expectedKind": "tasks",
+    "contactName": "Jonas Meyer",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-15",
+    "language": "en",
+    "category": "history",
+    "prompt": "Show history for Jonas Meyer",
+    "expectedKind": "history",
+    "contactName": "Jonas Meyer",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-16",
+    "language": "en",
+    "category": "find",
+    "prompt": "Please Find contact Jonas Meyer",
+    "expectedKind": "contacts",
+    "contactName": "Jonas Meyer",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-17",
+    "language": "en",
+    "category": "note",
+    "prompt": "Please Add a note for Jonas Meyer that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Jonas Meyer",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-18",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Please Create a follow-up for Jonas Meyer tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Jonas Meyer",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-19",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Please Show open tasks for Jonas Meyer",
+    "expectedKind": "tasks",
+    "contactName": "Jonas Meyer",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-20",
+    "language": "en",
+    "category": "history",
+    "prompt": "Please Show history for Jonas Meyer",
+    "expectedKind": "history",
+    "contactName": "Jonas Meyer",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-21",
+    "language": "en",
+    "category": "find",
+    "prompt": "Find contact Priya Nair",
+    "expectedKind": "contacts",
+    "contactName": "Priya Nair",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-22",
+    "language": "en",
+    "category": "note",
+    "prompt": "Add a note for Priya Nair that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Priya Nair",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-23",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Create a follow-up for Priya Nair tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Priya Nair",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-24",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Show open tasks for Priya Nair",
+    "expectedKind": "tasks",
+    "contactName": "Priya Nair",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-25",
+    "language": "en",
+    "category": "history",
+    "prompt": "Show history for Priya Nair",
+    "expectedKind": "history",
+    "contactName": "Priya Nair",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-26",
+    "language": "en",
+    "category": "find",
+    "prompt": "Please Find contact Priya Nair",
+    "expectedKind": "contacts",
+    "contactName": "Priya Nair",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-27",
+    "language": "en",
+    "category": "note",
+    "prompt": "Please Add a note for Priya Nair that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Priya Nair",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-28",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Please Create a follow-up for Priya Nair tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Priya Nair",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-29",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Please Show open tasks for Priya Nair",
+    "expectedKind": "tasks",
+    "contactName": "Priya Nair",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-30",
+    "language": "en",
+    "category": "history",
+    "prompt": "Please Show history for Priya Nair",
+    "expectedKind": "history",
+    "contactName": "Priya Nair",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-31",
+    "language": "en",
+    "category": "find",
+    "prompt": "Find contact Alex Morgan",
+    "expectedKind": "contacts",
+    "contactName": "Alex Morgan",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-32",
+    "language": "en",
+    "category": "note",
+    "prompt": "Add a note for Alex Morgan that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Alex Morgan",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-33",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Create a follow-up for Alex Morgan tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Alex Morgan",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-34",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Show open tasks for Alex Morgan",
+    "expectedKind": "tasks",
+    "contactName": "Alex Morgan",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-35",
+    "language": "en",
+    "category": "history",
+    "prompt": "Show history for Alex Morgan",
+    "expectedKind": "history",
+    "contactName": "Alex Morgan",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-36",
+    "language": "en",
+    "category": "find",
+    "prompt": "Please Find contact Alex Morgan",
+    "expectedKind": "contacts",
+    "contactName": "Alex Morgan",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-37",
+    "language": "en",
+    "category": "note",
+    "prompt": "Please Add a note for Alex Morgan that the demo budget is approved",
+    "expectedKind": "propose",
+    "contactName": "Alex Morgan",
+    "expectedAction": "add_note"
+  },
+  {
+    "id": "crm-38",
+    "language": "en",
+    "category": "follow_up",
+    "prompt": "Please Create a follow-up for Alex Morgan tomorrow to send the demo proposal",
+    "expectedKind": "propose",
+    "contactName": "Alex Morgan",
+    "expectedAction": "create_follow_up"
+  },
+  {
+    "id": "crm-39",
+    "language": "en",
+    "category": "tasks",
+    "prompt": "Please Show open tasks for Alex Morgan",
+    "expectedKind": "tasks",
+    "contactName": "Alex Morgan",
+    "expectedAction": null
+  },
+  {
+    "id": "crm-40",
+    "language": "en",
+    "category": "history",
+    "prompt": "Please Show history for Alex Morgan",
+    "expectedKind": "history",
+    "contactName": "Alex Morgan",
+    "expectedAction": null
+  }
+]

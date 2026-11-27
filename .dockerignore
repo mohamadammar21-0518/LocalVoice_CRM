@@ -22,6 +22,8 @@ __pycache__
 training/data
 training/runs
 training/reports
+playwright-report
+test-results
 *.pfx
 *.pem
 *.key

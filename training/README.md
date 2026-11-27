@@ -1,5 +1,13 @@
 # LocalVoice training workflow
 
+## Public-data Google Colab pilot
+
+Upload `training/LocalVoice_Whisper_Colab.ipynb` at https://colab.research.google.com/ using **File → Upload notebook**. Select **Runtime → Change runtime type → GPU**, then run cells in order. No repository token, CRM credentials or Google Drive mount is needed. GPU availability is controlled by Colab.
+
+The standalone notebook trains a multilingual Whisper-tiny LoRA candidate on public Google FLEURS English/Malay recordings (CC BY 4.0). The second-pilot defaults are 800 train, 80 validation and 60 test clips per language, two epochs, and a 5e-5 learning rate with warmup. It samples eligible metadata by a seeded hash, reserves test/validation first, excludes previously inspected pilot test sentence IDs, rejects cross-split duplicate audio/sentence IDs, and records source revisions and attribution. The larger sample may require reading most of each archive. It remains public read speech, not representative CRM acceptance data. GPU latency differs from the local service benchmark; compare the notebook's baseline against its own candidate. These settings are an experiment, not an established accuracy improvement.
+
+Download the final ZIP before the Colab runtime ends. It includes reports, adapter, merged checkpoint, manifests and package versions. Intermediate checkpoints are ephemeral. The notebook never deploys a model. Review both languages and run a separate local CTranslate2 service benchmark before promotion. Notebook syntax was validated locally; GPU execution remains to be verified in Colab. Rebuild the notebook after editing its source with `python training/build_colab_notebook.py`.
+
 There are two independent models: the Ollama model plans CRM actions; Whisper transcribes speech. TTS is unchanged. These tools prepare datasets and train candidate adapters; they do not upload data, start paid jobs, or replace a running model automatically.
 
 ## 1. Collect and review data
@@ -75,6 +83,14 @@ ct2-transformers-converter --model training/runs/speech-001/merged --output_dir 
 Start a separate Whisper service with `WHISPER_MODEL_SIZE` set to the absolute `ct2` directory and a different port, then run the same speech test manifest against it. The current Vosk live-English decoder is a separate model and is **not** changed by Whisper fine-tuning. Final Whisper transcription and Whisper-backed paths use the new model only after configuration changes.
 
 Promote a candidate only if held-out command correctness improves, unsafe writes do not increase, English and Malay recognition remain acceptable, and latency stays usable. Keep old model names/directories for rollback. Fine-tuning does not bypass schema validation, record selection, permissions or confirmation.
+
+After evaluating both CPU services with the updated speech evaluator, run:
+
+```bash
+python scripts/compare_speech.py training/reports/speech-base.json training/reports/speech-candidate.json --output training/reports/promotion.json
+```
+
+This fails closed for missing/mismatched sample identities, duplicate audio, inference errors, either language's WER/CER regression, fewer than 30 examples per language, candidate WER above 20%, or p95 exceeding 1.2 times baseline. These are initial project acceptance thresholds, not industry guarantees. At least one language must improve WER. Older reports without sample identities must be regenerated. Run services sequentially on the same host under comparable load. Passing this speech gate does not certify entity accuracy, real microphones, or CRM write safety, and never deploys a model.
 
 ## Primary references
 

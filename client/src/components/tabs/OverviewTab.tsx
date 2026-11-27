@@ -57,16 +57,13 @@ export function OverviewTab({
             <span className="live-dot" /> Your private CRM, in focus
           </div>
           <h2>
-            Make room for the
-            <br />
-            <em>conversations that matter.</em>
+            Keep your next steps in view.
           </h2>
           <p>
-            One calm place for the people, context, and small promises that move
-            your work forward.
+            Review recent activity and upcoming follow-ups, or use voice to update a contact.
           </p>
           <Button className="hero-button" onClick={() => onTab("voice")}>
-            Try a voice update <ArrowUpRight className="h-4 w-4" />
+            New voice request <ArrowUpRight className="h-4 w-4" />
           </Button>
         </div>
         <div className="hero-art">
@@ -81,7 +78,7 @@ export function OverviewTab({
       {/* Metrics ------------------------------------------------------------- */}
       <section className="metric-grid">
         <Metric
-          label="People in your orbit"
+          label="Total contacts"
           value={dashboard?.contactCount ?? 0}
           detail="contacts"
           icon={Users}
@@ -91,7 +88,7 @@ export function OverviewTab({
         <Metric
           label="Open follow-ups"
           value={dashboard?.openTaskCount ?? 0}
-          detail="to keep close"
+          detail="tasks remaining"
           icon={Clock3}
           tint="mint"
           loading={dashboardLoading}

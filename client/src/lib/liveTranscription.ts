@@ -7,10 +7,23 @@ function readFrame(data: Float32Array | WorkletFrame): WorkletFrame {
   return data instanceof Float32Array ? { audio: data, inputSampleRate: 16000, outputSampleRate: 16000, frameMs: data.length / 16, sequence: 0 } : data;
 }
 
+/** A recording can stop while network/model initialization is still pending. */
+export async function startRecordingPreview(stream: MediaStream, language: string,
+  isRecording: () => boolean, onText: (text: string) => void,
+  onReady: (capture: LiveCapture) => void, onUnavailable: () => void, onCaptureReady?: () => void) {
+  try {
+    const capture = await startLiveTranscription(stream, language,
+      text => { if (isRecording()) onText(text); },
+      () => { if (isRecording()) onUnavailable(); }, onCaptureReady);
+    if (!isRecording()) capture.cancel();
+    else onReady(capture);
+  } catch { if (isRecording()) onUnavailable(); }
+}
+
 /** One inference at a time, provisional revisions within a segment, finalized text across segments. */
 export async function startLiveTranscription(stream: MediaStream, language: string,
-  onText: (text: string) => void, onUnavailable: () => void): Promise<LiveCapture> {
-  if (language === "en") return startEnglishDictation(stream, onText, onUnavailable);
+  onText: (text: string) => void, onUnavailable: () => void, onCaptureReady?: () => void): Promise<LiveCapture> {
+  if (language === "en") return startEnglishDictation(stream, onText, onUnavailable, onCaptureReady);
   const context = new AudioContext();
   const controller = new AbortController();
   let stopped = false, ending = false, failed = false, busy = false;
@@ -22,14 +35,20 @@ export async function startLiveTranscription(stream: MediaStream, language: stri
   let flushResolve: (() => void) | undefined;
   const queue: Float32Array[] = [];
   let pending: Promise<void> = Promise.resolve();
+  let sessionId: string | undefined;
   const closeAudio = () => { source?.disconnect(); node?.disconnect(); void context.close().catch(() => {}); };
-  const cancel = () => { stopped = true; controller.abort(); closeAudio(); flushResolve?.(); };
+  const cancel = () => {
+    if (stopped) return;
+    stopped = true; controller.abort(); closeAudio(); flushResolve?.();
+    if (sessionId) void fetch(`/api/voice/live/${encodeURIComponent(sessionId)}`, { method: 'DELETE', credentials: 'same-origin', keepalive: true }).catch(() => {});
+  };
   const fail = () => { if (!failed && !stopped) { failed = true; onUnavailable(); cancel(); } };
   try {
     const start = await fetch('/api/voice/live/start', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
     if (!start.ok) throw new Error('Live speech unavailable');
     const { id } = await start.json() as { id: string };
-    await context.audioWorklet.addModule('/live-pcm-worklet.js?v=2');
+    sessionId = id;
+    await context.audioWorklet.addModule('/live-pcm-worklet.js?v=3');
     await context.resume();
     source = context.createMediaStreamSource(stream); node = new AudioWorkletNode(context, 'live-pcm', { processorOptions: { targetSampleRate: 16000, frameMs: 250 } });
     source.connect(node); node.connect(context.destination);
@@ -91,6 +110,7 @@ export async function startLiveTranscription(stream: MediaStream, language: stri
       finalizeSegment();
       // A pending preview may start the final queue when it resolves.
       while (!stopped && (busy || queue.length)) { pump(); await pending; }
+      if (!sequence) { cancel(); return undefined; }
       stopped = true;
       return !failed && sequence ? { id, count: sequence } : undefined;
     })();
@@ -99,11 +119,13 @@ export async function startLiveTranscription(stream: MediaStream, language: stri
 }
 
 /** Native streaming decoder: send every frame exactly once and display interim words. */
-async function startEnglishDictation(stream: MediaStream, onText: (text: string) => void, onUnavailable: () => void): Promise<LiveCapture> {
+async function startEnglishDictation(stream: MediaStream, onText: (text: string) => void, onUnavailable: () => void, onCaptureReady?: () => void): Promise<LiveCapture> {
   const context = new AudioContext();
   const controller = new AbortController();
   let source: MediaStreamAudioSourceNode | undefined, node: AudioWorkletNode | undefined;
   let stopped = false, busy = false, frame = 0;
+  let ready = false;
+  let id = "";
   let sessionId: string | undefined;
   let pending: Promise<void> = Promise.resolve();
   let completed: Promise<LiveResult | undefined> | undefined;
@@ -119,11 +141,7 @@ async function startEnglishDictation(stream: MediaStream, onText: (text: string)
   };
   const fail = () => { if (!stopped) { onUnavailable(); cancel(); } };
   try {
-    const started = await fetch('/api/voice/live/start', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
-    if (!started.ok) throw new Error('Dictation unavailable');
-    const { id } = await started.json() as { id: string };
-    sessionId = id;
-    await context.audioWorklet.addModule('/live-pcm-worklet.js?v=2');
+    await context.audioWorklet.addModule('/live-pcm-worklet.js?v=3');
     await context.resume();
     const send = async (audio: Float32Array, final = false, capturedAt = performance.now()) => {
       const clientQueueMs = Math.max(0, performance.now() - capturedAt);
@@ -146,12 +164,21 @@ async function startEnglishDictation(stream: MediaStream, onText: (text: string)
       }
     };
     // Check the local decoder before showing Listening, so failure is visible immediately.
-    await send(new Float32Array(0));
     const pump = () => {
-      if (busy || stopped || !queue.length) return;
+      if (!ready || busy || stopped || !queue.length) return;
       busy = true;
       pending = (async () => {
-        try { while (!stopped && queue.length) { const next = queue.shift()!; await send(next.audio, false, next.capturedAt); } }
+        try {
+          while (!stopped && queue.length) {
+            // Drain audio already waiting in one lossless request. Serial HTTP
+            // overhead must not accumulate once capture outruns the network.
+            const batch = queue.splice(0);
+            const audio = new Float32Array(batch.reduce((size, item) => size + item.audio.length, 0));
+            let offset = 0;
+            for (const item of batch) { audio.set(item.audio, offset); offset += item.audio.length; }
+            await send(audio, false, batch[0].capturedAt);
+          }
+        }
         catch { fail(); }
         finally { busy = false; }
       })();
@@ -168,6 +195,19 @@ async function startEnglishDictation(stream: MediaStream, onText: (text: string)
       pump();
     };
     source.connect(node); node.connect(context.destination);
+    // Capture immediately and buffer frames while the server opens its decoder.
+    // MediaRecorder starts at this same boundary, so no opening audio is lost.
+    onCaptureReady?.();
+    const started = await fetch('/api/voice/live/start', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
+    if (!started.ok) throw new Error('Dictation unavailable');
+    id = (await started.json()).id;
+    sessionId = id;
+    if (stopped) {
+      void fetch(`/api/voice/live/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin', keepalive: true }).catch(() => {});
+      throw new Error('Dictation cancelled');
+    }
+    await send(new Float32Array(0));
+    ready = true; pump();
     const finish = () => completed ??= (async () => {
       if (stopped) return undefined;
       await new Promise<void>(resolve => {

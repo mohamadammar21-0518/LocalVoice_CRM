@@ -32,7 +32,10 @@ class LivePcm extends AudioWorkletProcessor {
       this.appendOutput(input[left] + (input[left + 1] - input[left]) * fraction);
       this.position += this.step;
     }
-    const consumed = Math.floor(this.position);
+    // Clamp to input.length: when the resampling position overshoots the buffer,
+    // Math.floor(this.position) can exceed input.length, which would discard the
+    // unconsumed tail and zero the sub-sample carryover, drifting the output rate.
+    const consumed = Math.min(Math.floor(this.position), input.length);
     this.pendingInput = input.slice(consumed); this.position -= consumed;
   }
   process(inputs) {

@@ -29,7 +29,16 @@ type CachedContact = {
 
 // Per-user cache: userId → list of embedded contacts
 const cache = new Map<number, { items: CachedContact[]; fetchedAt: number }>();
+const refreshes = new Map<number, { controller: AbortController; promise: Promise<CachedContact[]> }>();
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+function storeContacts(userId: number, items: CachedContact[], complete: boolean) {
+  cache.delete(userId);
+  while (cache.size && (cache.size >= 100 || items.length + [...cache.values()].reduce((sum, entry) => sum + entry.items.length, 0) > 10_000)) {
+    cache.delete(cache.keys().next().value!);
+  }
+  cache.set(userId, { items, fetchedAt: complete ? Date.now() : 0 });
+}
 
 // ── Ollama embed ──────────────────────────────────────────────────────────────
 
@@ -69,32 +78,49 @@ function contactToText(c: Contact): string {
 
 // ── build / refresh cache ─────────────────────────────────────────────────────
 
-async function getEmbeddedContacts(userId: number, signal: AbortSignal): Promise<CachedContact[]> {
+async function getEmbeddedContacts(userId: number): Promise<CachedContact[]> {
   const existing = cache.get(userId);
   if (existing && Date.now() - existing.fetchedAt < CACHE_TTL_MS) {
     return existing.items;
   }
 
-  const db = await getDb();
-  if (!db) return [];
-
-  const allContacts = await db.select().from(contactsTable).where(eq(contactsTable.userId, userId));
-
-  const items: CachedContact[] = [];
-  for (const contact of allContacts) {
-    try {
-      const text = contactToText(contact);
-      const embedding = await embed(text, signal);
-      items.push({ contact, embedding, text });
-    } catch {
-      signal.throwIfAborted();
-      // Skip contacts that fail to embed
+  const running = refreshes.get(userId);
+  if (running) return running.promise;
+  if (refreshes.size >= 8) throw new Error("Embedding refresh capacity reached");
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]);
+  const promise = (async () => {
+    const db = await getDb();
+    if (!db) return [];
+    const allContacts = await db.select().from(contactsTable).where(eq(contactsTable.userId, userId)).limit(1001);
+    signal.throwIfAborted();
+    if (allContacts.length > 1000) throw new Error("Use indexed contact search for large directories");
+    const previous = new Map(existing?.items.map(item => [item.contact.id, item]) ?? []);
+    const items: CachedContact[] = new Array(allContacts.length);
+    let next = 0;
+    const workers = Array.from({ length: Math.min(4, allContacts.length) }, async () => {
+      while (next < allContacts.length) {
+        signal.throwIfAborted();
+        const index = next++, contact = allContacts[index], text = contactToText(contact);
+        const old = previous.get(contact.id);
+        const embedding = old?.text === text ? old.embedding : await embed(text, signal);
+        items[index] = { contact, text, embedding };
+      }
+    });
+    const results = await Promise.allSettled(workers);
+    // Keep completed vectors for the next bounded refresh, but never return an
+    // incomplete directory or repopulate a cache invalidated by a CRM mutation.
+    if (!controller.signal.aborted && results.some(result => result.status === "rejected")) {
+      storeContacts(userId, items.filter(Boolean), false);
     }
-  }
-
-  if (cache.size >= 100 && !cache.has(userId)) cache.delete(cache.keys().next().value!);
-  cache.set(userId, { items, fetchedAt: Date.now() });
-  return items;
+    const failed = results.find(result => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
+    signal.throwIfAborted();
+    storeContacts(userId, items, true);
+    return items;
+  })().finally(() => { if (refreshes.get(userId)?.controller === controller) refreshes.delete(userId); });
+  refreshes.set(userId, { controller, promise });
+  return promise;
 }
 
 // ── public API ────────────────────────────────────────────────────────────────
@@ -112,7 +138,7 @@ export async function semanticSearchContacts(
   const signal = AbortSignal.timeout(3000);
   const [queryEmbedding, embeddedContacts] = await Promise.all([
     embed(query, signal),
-    getEmbeddedContacts(userId, signal),
+    getEmbeddedContacts(userId),
   ]);
 
   if (embeddedContacts.length === 0) return [];
@@ -133,5 +159,7 @@ export async function semanticSearchContacts(
  * Call this after creating, updating, or deleting a contact.
  */
 export function invalidateContactCache(userId: number) {
+  refreshes.get(userId)?.controller.abort();
+  refreshes.delete(userId);
   cache.delete(userId);
 }

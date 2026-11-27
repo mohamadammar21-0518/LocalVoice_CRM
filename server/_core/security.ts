@@ -30,8 +30,8 @@ export const securityMiddleware: RequestHandler = (req, res, next) => {
     if (!hosts.has(req.get("host") ?? "")) { res.status(403).json({ error: "Host is not allowed" }); return; }
     const origin = req.get("origin");
     const origins = new Set([new URL(ENV.appOrigin).origin, ...(ENV.host === "127.0.0.1" ? [`http://localhost:${ENV.port}`, `http://127.0.0.1:${ENV.port}`] : [])]);
-    const oauthCallback = req.method === "GET" && req.path === "/api/salesforce/callback";
-    // OAuth returns from Salesforce cross-site; its handler verifies browser state and local ownership.
+    const oauthCallback = req.method === "GET" && ["/api/salesforce/callback", "/api/hubspot/callback"].includes(req.path);
+    // These exact OAuth handlers verify browser state, expiry and local ownership.
     if (!oauthCallback && ((origin && !origins.has(origin)) || req.get("sec-fetch-site") === "cross-site")) { res.status(403).json({ error: "Origin is not allowed" }); return; }
   }
   next();

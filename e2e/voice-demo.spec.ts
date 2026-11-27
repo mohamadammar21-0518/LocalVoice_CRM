@@ -1,0 +1,57 @@
+import { test, expect } from "@playwright/test";
+
+test("demo microphone capture, real transcription, transcript correction, review and saved note", async ({ page }, testInfo) => {
+  test.skip(!process.env.E2E_AUDIO_FILE, "Set E2E_AUDIO_FILE to a synthetic spoken demo command WAV");
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByPlaceholder("Username", { exact: true }).fill(process.env.LOCAL_ADMIN_USERNAME ?? "admin");
+  await page.getByPlaceholder("Password", { exact: true }).fill(process.env.LOCAL_ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Enter your workspace" }).click();
+  await expect(page.getByRole("button", { name: "Contacts", exact: true })).toBeVisible();
+  const seed = await page.request.post("/api/trpc/dashboard.seed", { data: { json: null } });
+  expect(seed.ok()).toBeTruthy();
+  expect((await page.request.get("/api/trpc/salesforce.status")).status()).toBe(403);
+  expect((await page.request.get("/api/trpc/hubspot.status")).status()).toBe(403);
+  await expect(page.getByRole("button", { name: "Salesforce", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Voice", exact: true }).click();
+  await page.getByText("CRM connection and reminder timezone", { exact: true }).click();
+  await expect(page.getByLabel("CRM data source").locator("option")).toHaveCount(1);
+  await page.getByText("Recognition settings", { exact: true }).click();
+  await page.getByLabel("Accurate (Whisper)", { exact: true }).check();
+  await page.getByLabel("Stop automatically after I finish speaking").uncheck();
+  await page.getByLabel("Answer my request after transcription").uncheck();
+  await page.getByRole("button", { name: "Start recording", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Stop recording", exact: true })).toBeVisible();
+  await page.waitForTimeout(7000); // Capture one complete synthetic utterance through MediaRecorder.
+  const transcribed = page.waitForResponse(r => r.url().includes("/api/voice/transcribe") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Stop recording", exact: true }).click();
+  expect((await transcribed).ok()).toBeTruthy();
+  const transcript = page.getByRole("textbox", { name: "Transcript", exact: true });
+  await expect(transcript).toHaveValue(/add a note.*budget.*approved/i, { timeout: 30_000 });
+  const recognized = await transcript.inputValue();
+  await testInfo.attach("raw-transcription", { body: JSON.stringify({ recognized, exactName: /Maya Chen/i.test(recognized) }), contentType: "application/json" });
+  // Exercise the explicit human correction step; this is not an ASR accuracy pass.
+  await page.getByText("Correct a name or phrase", { exact: true }).click();
+  await page.getByLabel("Exact words to replace").fill(recognized);
+  await page.getByLabel("Correct wording").fill("Add a note for Maya Chen that the demo budget is approved. Acceptance verified.");
+  await page.getByRole("button", { name: "Apply correction", exact: true }).click();
+  await expect(transcript).toHaveValue("Add a note for Maya Chen that the demo budget is approved. Acceptance verified.");
+  const prepareStarted = Date.now();
+  await page.getByRole("button", { name: "Get CRM answer", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Note text", exact: true })).toHaveValue(/budget.*approved/i, { timeout: 30_000 });
+  const prepareToReviewMs = Date.now() - prepareStarted;
+  const confirmed = page.waitForResponse(r => r.url().includes("voice.confirm") && r.request().method() === "POST");
+  const confirmStarted = Date.now();
+  await page.getByRole("button", { name: "Confirm and save", exact: true }).click();
+  expect((await confirmed).ok()).toBeTruthy();
+  await expect(page.getByText("Saved to CRM", { exact: true })).toBeVisible();
+  const timings = { prepareToReviewMs, confirmToReceiptMs: Date.now() - confirmStarted, scope: "Synthetic microphone with explicit transcript correction; browser timings, one sample" };
+  await testInfo.attach("workflow-timings", { body: JSON.stringify(timings), contentType: "application/json" });
+  console.log(JSON.stringify(timings));
+  await transcript.fill("Show my contacts");
+  await expect(page.getByText("Saved to CRM", { exact: true })).toHaveCount(0);
+  await expect(page.locator('.voice-journey [aria-current="step"]')).toContainText("Capture");
+  await page.getByRole("button", { name: "Contacts", exact: true }).click();
+  await page.getByRole("button", { name: /Maya Chen/ }).click();
+  await expect(page.locator(".contact-drawer")).toContainText(/demo budget is approved/i);
+});

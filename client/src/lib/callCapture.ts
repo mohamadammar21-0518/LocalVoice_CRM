@@ -6,6 +6,7 @@ export type CallUtterance = { audio: Blob; live?: { id: string; count: number };
 /** One microphone for the entire call. Silence ends a turn, never the call. */
 export async function openCallMicrophone(options: {
   language: "en" | "ms";
+  patientPause?: boolean;
   onStart: () => void;
   onPartial: (text: string) => void;
   onUtterance: (utterance: Promise<CallUtterance>) => void;
@@ -19,7 +20,7 @@ export async function openCallMicrophone(options: {
   let source: MediaStreamAudioSourceNode | undefined, worklet: AudioWorkletNode | undefined;
   let stopped = false, muted = false;
   let preRoll: Float32Array[] = [], frames: Float32Array[] = [];
-  let voiceFrames = 0, silenceMs = 0, elapsedMs = 0, noise = 0.004;
+  let voiceFrames = 0, silenceMs = 0, elapsedMs = 0, noise = 0.002;
   let decoder: ReturnType<typeof createDecoder> | null = null;
   let previous = Promise.resolve();
   const close = () => {
@@ -41,7 +42,7 @@ export async function openCallMicrophone(options: {
     options.onUtterance(pending);
   }
   try {
-    await context.audioWorklet.addModule("/live-pcm-worklet.js?v=2");
+    await context.audioWorklet.addModule("/live-pcm-worklet.js?v=3");
     await context.resume();
     source = context.createMediaStreamSource(stream);
     worklet = new AudioWorkletNode(context, "live-pcm", { processorOptions: { targetSampleRate: 16000, frameMs: 100 } });
@@ -51,7 +52,7 @@ export async function openCallMicrophone(options: {
       const { audio, frameMs } = data;
       let energy = 0; for (const sample of audio) energy += sample * sample;
       const rms = Math.sqrt(energy / audio.length);
-      const threshold = Math.max(0.012, Math.min(0.065, noise * 3));
+      const threshold = Math.max(0.006, Math.min(0.065, noise * 3));
       const speaking = rms > threshold;
       if (!frames.length) {
         preRoll.push(audio); if (preRoll.length > 6) preRoll.shift();
@@ -66,7 +67,7 @@ export async function openCallMicrophone(options: {
         frames.push(audio); decoder?.append(audio); elapsedMs += frameMs;
       }
       silenceMs = speaking || rms > threshold * 0.7 ? 0 : silenceMs + frameMs;
-      if (silenceMs >= 1000) finish();
+      if (silenceMs >= (options.patientPause ? 1500 : options.language === "en" ? 700 : 900)) finish();
       if (elapsedMs >= 110_000) {
         // Preserve a long request intact; do not silently execute cut-off speech.
         finish(); options.onError("Please pause between requests. This turn reached the recording limit.");
@@ -102,7 +103,7 @@ function createDecoder(previous: Promise<void>, signal: AbortSignal, onPartial: 
     if (id) void fetch(`/api/voice/live/${id}`, { method: "DELETE", keepalive: true }).catch(() => {});
   };
   let chain = previous.then(async () => {
-    const result = await fetch("/api/voice/live/start", { method: "POST", signal: combined });
+    const result = await fetch("/api/voice/live/start", { method: "POST", signal: AbortSignal.any([combined, AbortSignal.timeout(5000)]) });
     if (!result.ok) throw new Error("Streaming unavailable");
     id = (await result.json()).id;
   }).catch(() => { failed = true; });
@@ -121,7 +122,7 @@ function createDecoder(previous: Promise<void>, signal: AbortSignal, onPartial: 
   }
   return {
     cancel,
-    append(frame: Float32Array) { buffer.push(frame); if (buffer.length >= 3) { send(buffer, false); buffer = []; } },
+    append(frame: Float32Array) { buffer.push(frame); if (buffer.length >= 2) { send(buffer, false); buffer = []; } },
     async finish() {
       send(buffer, true); buffer = []; await chain;
       if (failed || cancelled || !id || signal.aborted) return {};

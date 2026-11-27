@@ -6,6 +6,8 @@ import { openCallMicrophone, type CallUtterance } from "@/lib/callCapture";
 import { speechChunks } from "@shared/speech";
 import { callControl, type CallReply } from "@shared/voiceCall";
 import type { CrmSource } from "@shared/voice";
+import VoiceStudioTargetPicker from "./VoiceStudioTarget";
+import type { VoiceStudioTarget } from "@shared/voiceStudio";
 
 type Line = { who: "You" | "Assistant"; text: string };
 export default function LiveVoiceCall({ onBack, hubspot }: { onBack: () => void; hubspot: boolean }) {
@@ -14,8 +16,12 @@ export default function LiveVoiceCall({ onBack, hubspot }: { onBack: () => void;
   const [muted, setMuted] = useState(false), [status, setStatus] = useState("Ready to connect");
   const [language, setLanguage] = useState<"en" | "ms">("en");
   const [source, setSource] = useState<CrmSource | "salesforce">("local");
-  const hubspotStatus = trpc.hubspot.status.useQuery(undefined, { retry: false });
-  const salesforceStatus = trpc.salesforce.status.useQuery(undefined, { retry: false });
+  const [studioTarget, setStudioTarget] = useState<VoiceStudioTarget>();
+  const [patientPause, setPatientPause] = useState(false);
+  const account = trpc.auth.me.useQuery();
+  const externalEnabled = account.data?.demoMode === false;
+  const hubspotStatus = trpc.hubspot.status.useQuery(undefined, { enabled: externalEnabled, retry: false });
+  const salesforceStatus = trpc.salesforce.status.useQuery(undefined, { enabled: externalEnabled, retry: false });
   const [lines, setLines] = useState<Line[]>([]), [partial, setPartial] = useState("");
   const [review, setReview] = useState<CallReply | null>(null), [error, setError] = useState("");
   const [seconds, setSeconds] = useState(0);
@@ -59,7 +65,9 @@ export default function LiveVoiceCall({ onBack, hubspot }: { onBack: () => void;
     const valid = () => !controller.signal.aborted && generation === life.current && revision === utteranceNumber.current;
     setStatus("Assistant speaking · microphone is listening");
     try {
-      const chunks = speechChunks(reply.text, 230);
+      // Synthesize a short opening first, then prefetch larger remaining chunks.
+      const opening = speechChunks(reply.text, 90)[0];
+      const chunks = opening ? [opening, ...speechChunks(reply.text.trim().slice(opening.length), 230)] : [];
       const fetchChunk = async (text: string) => {
         const result = await fetch("/api/voice/tts", { method: "POST", signal: controller.signal,
           headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, language }) });
@@ -140,10 +148,10 @@ export default function LiveVoiceCall({ onBack, hubspot }: { onBack: () => void;
     queue.current = Promise.resolve(); queued.current = 0; uploads.current = new AbortController();
     try {
       const context = new AudioContext(); output.current = context; await context.resume();
-      const session = await utils.client.voice.liveCall.start.mutate({ source, language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kuala_Lumpur" });
+      const session = await utils.client.voice.liveCall.start.mutate({ source, language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kuala_Lumpur", ...(source === "local" ? { studioTarget } : {}) });
       if (generation !== life.current) { void utils.client.voice.liveCall.end.mutate({ callId: session.id }).catch(() => {}); return; }
       callId.current = session.id;
-      const microphone = await openCallMicrophone({ language,
+      const microphone = await openCallMicrophone({ language, patientPause,
         onStart() {
           if (generation !== life.current) return;
           const revision = ++utteranceNumber.current;
@@ -163,9 +171,11 @@ export default function LiveVoiceCall({ onBack, hubspot }: { onBack: () => void;
   return <div className="content-stack">
     <div className="filter-row"><div><p className="eyebrow">Live call · optional</p><h2 className="view-title">Talk to your CRM</h2><p className="text-sm text-muted-foreground">One connection. Speak, ask follow-up questions, or interrupt an answer.</p></div><Button variant="outline" disabled={active || connecting} onClick={onBack}>Back to dictation</Button></div>
     <section className="surface-card rounded-2xl border p-6 space-y-5">
+      <label className="block text-sm"><input type="checkbox" checked={patientPause} disabled={active || connecting} onChange={e => setPatientPause(e.target.checked)} /> Give me more time between words (1.5-second pause)</label>
+      {source === "local" && <VoiceStudioTargetPicker value={studioTarget} onChange={setStudioTarget} disabled={active || connecting} />}
       <div className="flex flex-wrap gap-4">
         <label>Language <select className="ml-2 rounded border bg-background p-2" value={language} disabled={active || connecting} onChange={e => setLanguage(e.target.value as "en" | "ms")}><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></label>
-        <label>CRM for this call <select className="ml-2 rounded border bg-background p-2" value={source} disabled={active || connecting} onChange={e => setSource(e.target.value as typeof source)}><option value="local">Local CRM</option><option value="hubspot" disabled={!hubspotStatus.data?.connected}>HubSpot — live records{!hubspotStatus.data?.connected ? " (connect first)" : ""}</option><option value="salesforce" disabled={!salesforceStatus.data?.connected}>Salesforce — live records{!salesforceStatus.data?.connected ? " (connect first)" : ""}</option>{hubspot && <option value="both">Local + imported HubSpot contacts</option>}</select></label>
+        <label>CRM for this call <select className="ml-2 rounded border bg-background p-2" value={source} disabled={active || connecting} onChange={e => setSource(e.target.value as typeof source)}><option value="local">Local CRM</option>{externalEnabled && <><option value="hubspot" disabled={!hubspotStatus.data?.connected}>HubSpot — live records{!hubspotStatus.data?.connected ? " (connect first)" : ""}</option><option value="salesforce" disabled={!salesforceStatus.data?.connected}>Salesforce — live records{!salesforceStatus.data?.connected ? " (connect first)" : ""}</option>{hubspot && <option value="both">Local + imported HubSpot contacts</option>}</>}</select></label>
       </div>
       <div className="flex items-center gap-4"><div className="rounded-full bg-primary/10 p-5"><Headphones className="h-8 w-8 text-primary" /></div><div><p role="status" className="font-medium">{muted ? "Microphone muted" : status}</p><p className="text-sm text-muted-foreground">{active ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} · microphone stays connected until you end the call` : "Your existing dictation and audio upload tools remain available."}</p></div></div>
       <div className="flex gap-3">{!active && !connecting ? <Button onClick={() => void start()}><Phone className="h-4 w-4" />Start call</Button> : <>
@@ -173,7 +183,7 @@ export default function LiveVoiceCall({ onBack, hubspot }: { onBack: () => void;
         <Button variant="outline" disabled={connecting} onClick={() => { const value = !muted; setMuted(value); capture.current?.mute(value); if (value) { interrupt(); reviewed.current = undefined; setPartial(""); } }}>{muted ? <Mic /> : <MicOff />}{muted ? "Unmute" : "Mute"}</Button>
       </>}</div>
       <p className="text-sm text-muted-foreground">Use headphones for reliable interruption. Pause briefly to finish a request. Say “repeat”, “cancel change”, or “end call”. Approve only after the complete change has been read aloud: “confirm change”.</p>
-      <p className="text-xs text-muted-foreground">Ask general questions during a call, or work with your CRM. General answers come from your local model and cannot verify live news, weather or prices. Local calls read contacts, notes and follow-ups and prepare local notes or follow-ups. Choose HubSpot or Salesforce for live CRM record reads, creates, edits and deletions, subject to account permissions. Changes require a spoken readback and confirmation; deletions require “confirm delete”. HubSpot deletion archives the record. Call recordings follow your existing recording storage settings.</p>
+      <p className="text-xs text-muted-foreground">Ask general questions during a call, or work with your CRM. General answers come from your local model and cannot verify live news, weather or prices. Basic local calls read contacts, notes and follow-ups and prepare notes or follow-ups. Select a local Studio workspace and object above to create, read, edit or delete template records. Choose HubSpot or Salesforce for live CRM record reads, creates, edits and deletions, subject to account permissions. Changes require a spoken readback and confirmation; deletions require “confirm delete”. HubSpot deletion archives the record. Call recordings follow your existing recording storage settings.</p>
       {error && <p role="alert" className="rounded border border-amber-300 p-3 text-sm">{error}</p>}
       {review && <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-slate-900"><strong>Waiting for your approval</strong><p>{review.text}</p></div>}
     </section>

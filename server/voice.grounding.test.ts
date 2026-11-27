@@ -34,6 +34,7 @@ describe("CRM-grounded voice answers", () => {
     vi.mocked(storeProposal).mockImplementation(async (_id, _session, proposal) => ({ sessionId: 99, proposal: { ...proposal, version: 1 } }));
     const turn = await prepareVoiceTurn({ id: 7, role: "user" }, { ...input, prompt: "Create a company named Acme", workspaceId: "11111111-1111-4111-8111-111111111111" });
     expect(invokeLLM).not.toHaveBeenCalled();
+    expect(studioStore.read).toHaveBeenCalledTimes(1);
     expect(turn.llmMs).toBe(0);
     expect(turn.proposal?.actions[0]).toMatchObject({ type: "blueprint_action", objectKey: "companies", actionKind: "create", fields: { name: "Acme" } });
   });

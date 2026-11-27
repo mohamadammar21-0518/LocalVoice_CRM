@@ -42,11 +42,11 @@ const CrmStudio = lazy(() => import("@/components/CrmStudio"));
 // ── Navigation definition ─────────────────────────────────────────────────────
 
 const NAV_ITEMS: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: "overview", label: "Overview", icon: Target },
-  { id: "studio", label: "Templates & Studio", icon: Sparkles },
+  { id: "voice", label: "Voice", icon: Mic },
   { id: "contacts", label: "Contacts", icon: Users },
   { id: "tasks", label: "Follow-ups", icon: Clock3 },
-  { id: "voice", label: "Voice", icon: Mic },
+  { id: "overview", label: "Overview", icon: Target },
+  { id: "studio", label: "Templates & Studio", icon: Sparkles },
   { id: "salesforce", label: "Salesforce", icon: Users },
   { id: "hubspot", label: "HubSpot", icon: Users },
 ];
@@ -58,7 +58,7 @@ function tabFromLocation(): Tab {
   const requested = params.get("tab");
   if (requested && TAB_IDS.includes(requested as Tab)) return requested as Tab;
   // Keep the Salesforce OAuth return URL backwards compatible.
-  return params.has("salesforce") ? "salesforce" : "overview";
+  return params.has("salesforce") ? "salesforce" : "voice";
 }
 
 // ── Home ──────────────────────────────────────────────────────────────────────
@@ -68,16 +68,21 @@ export default function Home() {
 
   // Initialise to the Salesforce tab when the URL carries ?salesforce
   const [tab, setTab] = useState<Tab>(tabFromLocation);
+  const demo = user?.demoMode === true;
 
   const navigateTo = useCallback((next: Tab) => {
     if (next === tab) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("salesforce");
-    if (next === "overview") url.searchParams.delete("tab");
+    if (next === "voice") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
     window.history.pushState({ tab: next }, "", `${url.pathname}${url.search}${url.hash}`);
     setTab(next);
   }, [tab]);
+
+  useEffect(() => {
+    if (demo && ["salesforce", "hubspot"].includes(tab)) navigateTo("overview");
+  }, [demo, tab, navigateTo]);
 
   useEffect(() => {
     const onPopState = () => setTab(tabFromLocation());
@@ -104,7 +109,7 @@ export default function Home() {
     retry: false,
   });
   const hubspotStatus = trpc.integrations.hubspotStatus.useQuery(undefined, {
-    enabled: Boolean(user),
+    enabled: Boolean(user) && !demo,
     retry: false,
   });
   // Overview tasks (open only, first page)
@@ -136,14 +141,14 @@ export default function Home() {
 
   // Build nav with admin entry when applicable
   const nav = [
-    ...NAV_ITEMS,
+    ...NAV_ITEMS.filter(item => !demo || !["salesforce", "hubspot"].includes(item.id)),
     ...(user.role === "admin"
       ? [{ id: "admin" as Tab, label: "Users", icon: Settings }]
       : []),
   ];
 
   const overdueCount = dashboard.data?.overdueCount ?? 0;
-  const hubspotConnected = Boolean(hubspotStatus.data?.configured);
+  const hubspotConnected = !demo && Boolean(hubspotStatus.data?.configured);
   const initials = (user.name || "Your workspace")
     .split(/\s+/)
     .filter(Boolean)
@@ -155,13 +160,15 @@ export default function Home() {
   // ── Header subtitle per tab ───────────────────────────────────────────────
 
   const headerSubtitle = (() => {
-    if (tab === "overview") return "A gentle overview of what deserves your attention.";
+    if (tab === "overview") return "Track contacts, recent activity, and upcoming work.";
     if (tab === "voice") return "Speak naturally. Review every action. Stay in control.";
     if (tab === "studio") return "Build from a template, customize your fields, and connect your CRM.";
     if (tab === "salesforce") return "Connect your account and manage Salesforce records in one place.";
     if (tab === "contacts") return "Find your contacts and keep their details up to date.";
     if (tab === "tasks") return "Keep track of the next step in every relationship.";
-    return "Your relationships, held with intention.";
+    if (tab === "admin") return "Manage workspace access, roles, and active sessions.";
+    if (tab === "hubspot") return "Connect HubSpot, browse records, and review changes before saving.";
+    return "Manage your contacts and follow-ups.";
   })();
 
   return (
@@ -251,7 +258,7 @@ export default function Home() {
             <p className="mode-note">
               {hubspotConnected
                 ? "HubSpot available · sync records explicitly"
-                : "Private local workspace · HubSpot ready when you are"}
+                : demo ? "Portfolio demo · synthetic data only" : "Private local workspace · HubSpot ready when you are"}
             </p>
           </div>
           <div className="header-actions">
@@ -286,7 +293,7 @@ export default function Home() {
         {tab === "overview" && <section className="workspace-launchpad" aria-label="Workspace shortcuts">
           <button onClick={() => navigateTo("studio")}><span className="launch-icon launch-template"><Sparkles size={19} /></span><span><small>01 · Build</small><strong>Design your CRM</strong><em>Templates, fields and integrations</em></span><ChevronRight size={18} /></button>
           <button onClick={() => navigateTo("voice")}><span className="launch-icon launch-voice"><Mic size={19} /></span><span><small>02 · Command</small><strong>Work by voice</strong><em>Speak, review and confirm changes</em></span><ChevronRight size={18} /></button>
-          <button onClick={() => navigateTo("salesforce")}><span className="launch-icon launch-connect"><Users size={19} /></span><span><small>03 · Connect</small><strong>Open Salesforce</strong><em>Search records and complete tasks</em></span><ChevronRight size={18} /></button>
+          {!demo && <button onClick={() => navigateTo("salesforce")}><span className="launch-icon launch-connect"><Users size={19} /></span><span><small>03 · Connect</small><strong>Open Salesforce</strong><em>Search records and complete tasks</em></span><ChevronRight size={18} /></button>}
         </section>}
         {tab === "overview" && (
           <OverviewTab
@@ -323,13 +330,13 @@ export default function Home() {
           </Suspense>
         )}
 
-        {tab === "salesforce" && (
+        {!demo && tab === "salesforce" && (
           <Suspense fallback={<WorkspaceLoading />}>
             <SalesforceWorkspace />
           </Suspense>
         )}
 
-        {tab === "hubspot" && <Suspense fallback={<WorkspaceLoading />}><HubSpotWorkspace /></Suspense>}
+        {!demo && tab === "hubspot" && <Suspense fallback={<WorkspaceLoading />}><HubSpotWorkspace /></Suspense>}
 
         {tab === "studio" && <Suspense fallback={<WorkspaceLoading />}><CrmStudio /></Suspense>}
         {tab === "admin" && <AdminTab />}

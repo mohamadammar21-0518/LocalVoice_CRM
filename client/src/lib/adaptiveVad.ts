@@ -2,7 +2,7 @@ export type VadUpdate = { speaking: boolean; shouldStop: boolean; threshold: num
 
 /** Lightweight local endpoint detector with a noise floor that follows the room. */
 export class AdaptiveVad {
-  private noiseFloor = 0.008;
+  private noiseFloor = 0.002;
   private aboveThresholdFrames = 0;
   private speechStartedAt: number | null = null;
   private lastVoiceAt: number | null = null;
@@ -11,7 +11,7 @@ export class AdaptiveVad {
 
   update(rms: number, now: number): VadUpdate {
     const calibrating = now - this.startedAt < 500;
-    const threshold = Math.min(0.08, Math.max(0.012, this.noiseFloor * 2.8));
+    const threshold = Math.min(0.08, Math.max(0.006, this.noiseFloor * 2.8));
     const voice = rms > threshold;
 
     if (voice) {

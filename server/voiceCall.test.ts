@@ -5,9 +5,11 @@ import type { TrpcContext } from "./_core/context";
 import type { prepareVoiceTurn } from "./voiceAssistant";
 import type { confirmVoiceProposal, rejectVoiceProposal } from "./voiceActions";
 import { prepareHubspotCall } from "./voiceCallHubspot";
+import { prepareStudioCall } from "./voiceCallStudio";
 import { answerGeneralCallQuestion } from "./voiceCallGeneral";
 
 vi.mock("./voiceCallHubspot", () => ({ prepareHubspotCall: vi.fn() }));
+vi.mock("./voiceCallStudio", () => ({ prepareStudioCall: vi.fn() }));
 vi.mock("./voiceCallGeneral", async importOriginal => ({
   ...(await importOriginal<typeof import("./voiceCallGeneral")>()),
   answerGeneralCallQuestion: vi.fn().mockResolvedValue("Blue light scatters more strongly."),
@@ -25,6 +27,22 @@ function fixture() {
   return { calls, turn, prepare, confirm, reject, id, proposal };
 }
 describe("live call approvals", () => {
+  it("binds Studio deletion to its readback and exact confirmation phrase", async () => {
+    const execute = vi.fn().mockResolvedValue("Deleted.");
+    const reject = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(prepareStudioCall).mockResolvedValue({ text: "Delete person Maya.", change: { delete: true, execute, reject } });
+    const calls = new VoiceCalls();
+    const { id } = calls.start(ctx(), { source: "local", timezone: "Asia/Kuala_Lumpur", language: "en", studioTarget: { workspaceId: "00000000-0000-4000-8000-000000000001", object: "people" } });
+    const turn = (text: string, reviewedId?: string) => calls.turn(ctx(), { callId: id, requestId: crypto.randomUUID(), text, reviewedId });
+    const pending = await turn("Delete Maya");
+    await turn("confirm change", pending.reviewId);
+    await turn("confirm delete", "wrong-review");
+    expect(execute).not.toHaveBeenCalled();
+    await turn("confirm delete", pending.reviewId);
+    await turn("confirm delete", pending.reviewId);
+    expect(execute).toHaveBeenCalledTimes(1);
+    await calls.end(ctx(), id);
+  });
   it("does not approve incidental yes, negation, or a request containing approval words", () => {
     for (const text of ["yes", "yes but change the date", "don't confirm change", "add a note saying confirm change", "no confirm change"]) expect(callControl(text)).not.toBe("confirm");
     expect(callControl("Yes, confirm.")).toBe("confirm");

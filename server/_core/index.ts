@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { registerSalesforceCallback } from "../salesforce";
 import { registerHubspotCallback } from "../hubspotAuth";
+import { demoMode } from "./demo";
 import { registerStudioMcp } from "../crm/mcp";
 import { migrateRecordsFromBlob } from "../crm/store";
 import express, { type RequestHandler } from "express";
@@ -99,8 +100,10 @@ export function createApp() {
   app.use(express.json({ limit: "23mb" }));
 
   registerLocalAuthRoutes(app);
-  registerSalesforceCallback(app);
-  registerHubspotCallback(app);
+  if (!demoMode()) {
+    registerSalesforceCallback(app);
+    registerHubspotCallback(app);
+  }
   registerStudioMcp(app);
 
   // ── Health endpoints ────────────────────────────────────────────────────────
@@ -227,7 +230,9 @@ export function createApp() {
         if (controller.signal.aborted) return;
 
         session.frame++;
-        const corrected = correctCrmVocabulary(result.text, session.vocabulary);
+        // Fuzzy matching against every contact is expensive per streaming frame.
+        // Correct the finalized transcript once; interim words remain provisional.
+        const corrected = final ? correctCrmVocabulary(result.text, session.vocabulary) : { text: result.text, match: null };
         if (final) {
           session.chunks.push({
             task: "transcribe",
@@ -625,9 +630,13 @@ export async function startServer() {
   const server = createServer(app);
   let httpsServer: HttpsServer | undefined;
 
-  const { setupVite, serveStatic } = await import("./vite");
-  if (!ENV.isProduction) await setupVite(app, server);
-  else serveStatic(app);
+  if (ENV.isProduction) {
+    const { serveStatic } = await import("./static");
+    serveStatic(app);
+  } else {
+    const { setupVite } = await import("./vite");
+    await setupVite(app, server);
+  }
 
   await migrateRecordsFromBlob();
 

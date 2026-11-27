@@ -38,7 +38,7 @@ services:
     env_file: [.env.staging]
     environment:
       DATABASE_URL: mysql://staging:${MYSQL_PASSWORD}@mysql:3306/localvoice_staging
-    command: ["node", "--import", "tsx", "scripts/migrate.ts", "--apply"]
+    command: ["node", "dist/migrate.js", "--apply"]
     depends_on:
       mysql: { condition: service_healthy }
     networks: [database]

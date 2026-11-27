@@ -10,6 +10,7 @@ import { getAssociatedRecords, getHubSpotObject, plainText, isHubSpotConfigured 
 import { resolveProposalContacts, storeProposal } from "./voiceActions";
 import { studioStore } from "./crm/store";
 import { withHubspot, hubspotAccess } from "./hubspotAuth";
+import { requireExternalIntegrations } from "./_core/demo";
 
 const modelAction = z.object({
   type: z.enum(["lookup_contact", "add_note", "create_follow_up", "unsupported", "blueprint_action"]),
@@ -42,6 +43,7 @@ const dateLabel = (value: Date | string, timezone: string, ms = false) => new Da
 const choiceOf = (contact: { id: number; firstName: string; lastName: string; company: string | null; email: string | null }): ContactChoice => ({ id: contact.id, name: nameOf(contact), company: contact.company, email: contact.email });
 
 export async function prepareVoiceTurn(user: TurnUser, input: TurnInput, options: TurnOptions = {}): Promise<VoiceTurn & { choices: ContactChoice[] }> {
+  if (input.source !== "local") requireExternalIntegrations();
   if (input.source !== "local" && user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Shared imported HubSpot records require an administrator. Choose HubSpot live records for your own account." });
   if (input.source !== "local" && !hubspotAccess()) return withHubspot({ ...user, sessionVersion: 0 }, () => prepareVoiceTurn(user, input, options));
   if (input.source !== "local" && hubspotAccess()?.mode !== "server") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Imported contact lookup needs the shared administrator connection. For your OAuth account, choose HubSpot live records in call mode." });
@@ -189,7 +191,7 @@ export async function planVoiceRequest(input: TurnInput, contextContact: { first
   }
 
   // Load blueprint context if a workspace is active
-  let blueprintContext: { workspaceId: string; schemaPrompt: string } | null = null;
+  let blueprintContext: { workspaceId: string; schemaPrompt: string; workspace: Awaited<ReturnType<typeof studioStore.read>>["workspace"] } | null = null;
   if (input.workspaceId && input.userId) {
     try {
       const { workspace } = await studioStore.read(input.userId, input.workspaceId);
@@ -198,6 +200,7 @@ export async function planVoiceRequest(input: TurnInput, contextContact: { first
       );
       blueprintContext = {
         workspaceId: input.workspaceId,
+        workspace,
         schemaPrompt: `ACTIVE CRM BLUEPRINT:\n${schemaLines.join("\n")}`,
       };
     } catch { /* workspace unavailable — fall back to legacy voice */ }
@@ -207,7 +210,7 @@ export async function planVoiceRequest(input: TurnInput, contextContact: { first
   // a command such as "Create a company named Acme" is available immediately,
   // while retaining the normal proposal/review step before any record is saved.
   if (blueprintContext && input.userId) {
-    const { workspace } = await studioStore.read(input.userId, blueprintContext.workspaceId);
+    const { workspace } = blueprintContext;
     const aliases = Object.fromEntries(
       workspace.blueprint.objects.flatMap(object =>
         [object.key, object.label, object.plural, ...object.aliases]

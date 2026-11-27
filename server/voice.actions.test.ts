@@ -87,5 +87,6 @@ describe("confirmed CRM batches", () => {
     const proposal = await resolveProposalContacts(7, baseProposal());
     expect(proposal.actions[0].contactId).toBeNull(); expect(proposal.actions[0].candidates).toHaveLength(2);
     expect(searchContacts).toHaveBeenCalledWith(7, "Maya Chen", 20);
+    expect(searchContacts).toHaveBeenCalledTimes(1);
   });
 });

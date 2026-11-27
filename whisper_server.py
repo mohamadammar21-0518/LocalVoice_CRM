@@ -31,8 +31,8 @@ async def lifespan(app):
                          cpu_threads=int(os.getenv("WHISPER_CPU_THREADS", str(max(1, (os.cpu_count() or 4) // 2)))), num_workers=1)
     try:
         dictation.load()
-    except ImportError:
-        print("English dictation unavailable: install vosk and its English model", flush=True)
+    except Exception as exc:
+        print(f"English dictation unavailable: {exc}", flush=True)
     yield
     worker.close()
     dictation.worker.close()
@@ -61,10 +61,28 @@ def transcribe_audio(queue_wait_ms, audio_bytes, suffix, language, prompt):
         if suffix == ".wav":
             try:
                 with wave.open(io.BytesIO(audio_bytes), "rb") as wav:
+                    wav_duration_ms = round(wav.getnframes() / wav.getframerate() * 1000)
+                    if wav_duration_ms > 120000:
+                        raise HTTPException(400, "Keep voice commands under two minutes")
                     if wav.getnchannels() == 1 and wav.getframerate() == 16000 and wav.getsampwidth() == 2 and wav.getcomptype() == "NONE":
                         raw = wav.readframes(wav.getnframes())
                         audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
                         duration_ms = round(len(audio) / 16)
+                    elif wav.getcomptype() == "NONE":
+                        # faster-whisper already ships PyAV/libswresample. Decode
+                        # bounded WAVs in-process instead of spawning ffmpeg.
+                        try:
+                            import av
+                            resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+                            frames = []
+                            with av.open(io.BytesIO(audio_bytes), mode="r", format="wav") as container:
+                                for frame in container.decode(audio=0):
+                                    frames.extend(out.to_ndarray().reshape(-1) for out in resampler.resample(frame))
+                                frames.extend(out.to_ndarray().reshape(-1) for out in resampler.resample(None))
+                            audio = np.concatenate(frames).astype(np.float32) / 32768.0
+                            duration_ms = round(len(audio) / 16)
+                        except Exception:
+                            audio = None  # Preserve the established ffmpeg fallback.
             except (wave.Error, EOFError, ValueError):
                 pass
         if audio is None:

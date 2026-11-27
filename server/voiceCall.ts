@@ -11,10 +11,14 @@ import { prepareHubspotCall, type HubspotCallContext } from "./voiceCallHubspot"
 import { prepareSalesforceCall, type SalesforceCallContext } from "./voiceCallSalesforce";
 import { withHubspot, hubspotIdentity } from "./hubspotAuth";
 import { answerGeneralCallQuestion, isGeneralCallQuestion } from "./voiceCallGeneral";
+import { requireExternalIntegrations } from "./_core/demo";
+import { voiceStudioTargetSchema, type VoiceStudioTarget } from "../shared/voiceStudio";
+import { prepareStudioCall } from "./voiceCallStudio";
 
 type Pending = { id: string; expires: number; text: string; delete?: boolean; execute: () => Promise<string>; reject: () => Promise<unknown> };
 type Call = {
   owner: number; version: number; expires: number; busy: boolean;
+  studioTarget?: VoiceStudioTarget;
   source: "local" | "hubspot" | "both" | "salesforce"; timezone: string; language: "en" | "ms";
   contact: ContactChoice | null; choices: ContactChoice[]; previous: string;
   pending?: Pending; lastReply: CallReply; cache: Map<string, CallReply>; controller: AbortController;
@@ -27,7 +31,9 @@ const ttl = 30 * 60_000;
 export class VoiceCalls {
   private calls = new Map<string, Call>();
   constructor(private deps = { prepare: prepareVoiceTurn, confirm: confirmVoiceProposal, reject: rejectVoiceProposal }) {}
-  start(ctx: TrpcContext, options: Pick<Call, "source" | "timezone" | "language">) {
+  start(ctx: TrpcContext, options: Pick<Call, "source" | "timezone" | "language" | "studioTarget">) {
+    if (options.studioTarget && options.source !== "local") throw new TRPCError({ code: "BAD_REQUEST", message: "Studio voice requires Local CRM." });
+    if (options.source !== "local") requireExternalIntegrations();
     if (options.source === "both" && ctx.user!.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Shared imported HubSpot calls require an administrator." });
     for (const [id, call] of this.calls) if (call.expires < Date.now()) { call.controller.abort(); this.calls.delete(id); }
     if (this.calls.size >= 64 || [...this.calls.values()].filter(c => c.owner === ctx.user!.id).length >= 3)
@@ -101,6 +107,14 @@ export class VoiceCalls {
     else if (call.previous && /^(actually|instead|change|make it|no[, ]|tomorrow|next |esok|tukar)/i.test(prompt))
       prompt = `Previous request: ${call.previous}\nUser correction (supersedes previous details): ${prompt}`;
     if (call.pending) { await call.pending.reject(); call.pending = undefined; }
+    if (call.studioTarget) {
+      const result = await prepareStudioCall(ctx, prompt, call.studioTarget, call.controller.signal);
+      call.controller.signal.throwIfAborted(); call.previous = prompt.slice(-3000);
+      if (!result.change) return { text: result.text };
+      const text = `${result.text} After reviewing, say ${result.change.delete ? "confirm delete" : "confirm change"} to approve, or cancel change to discard.`;
+      call.pending = { ...result.change, id: randomUUID(), expires: Date.now() + 120_000, text };
+      return { text, reviewId: call.pending.id };
+    }
     if (isGeneralCallQuestion(prompt)) {
       const text = await answerGeneralCallQuestion(prompt, call.language, call.controller.signal);
       call.controller.signal.throwIfAborted();
@@ -144,7 +158,7 @@ export class VoiceCalls {
 
 const calls = new VoiceCalls();
 export const voiceCallRouter = router({
-  start: protectedProcedure.input(z.object({ source: z.enum(["local", "hubspot", "both", "salesforce"]).default("local"), timezone: timezoneSchema, language: z.enum(["en", "ms"]).default("en") }))
+  start: protectedProcedure.input(z.object({ source: z.enum(["local", "hubspot", "both", "salesforce"]).default("local"), timezone: timezoneSchema, language: z.enum(["en", "ms"]).default("en"), studioTarget: voiceStudioTargetSchema.optional() }))
     .mutation(({ ctx, input }) => calls.start(ctx, input)),
   turn: protectedProcedure.input(z.object({ callId: z.string().uuid(), requestId: z.string().uuid(), text: z.string().trim().min(1).max(4000), reviewedId: z.string().uuid().optional() }))
     .mutation(({ ctx, input }) => calls.turn(ctx, input)),

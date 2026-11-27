@@ -89,9 +89,9 @@ export async function seedDemoData(userId: number) {
   const db = await getDb(); if (!db) return false;
   const existing = await db.select({ id: contacts.id }).from(contacts).where(eq(contacts.userId, userId)).limit(1); if (existing.length) return false;
   const created = await db.insert(contacts).values([
-    { userId, firstName: "Maya", lastName: "Chen", company: "Northstar Studio", role: "Creative Director", email: "maya@northstar.studio", phone: "+1 415 555 0142", notes: "Values thoughtful, low-friction collaboration." },
-    { userId, firstName: "Jonas", lastName: "Meyer", company: "Field Notes Co.", role: "Founder", email: "jonas@fieldnotes.co", phone: "+49 30 555 0188", notes: "Interested in a lightweight customer workflow." },
-    { userId, firstName: "Priya", lastName: "Nair", company: "Lumen Health", role: "Partnerships Lead", email: "priya@lumen.health", phone: "+1 646 555 0136", notes: "Follow up after the product review." },
+    { userId, firstName: "Maya", lastName: "Chen", company: "Northstar Studio (Demo)", role: "Creative Director", email: "maya@example.com", notes: "Synthetic portfolio contact. Values thoughtful, low-friction collaboration." },
+    { userId, firstName: "Jonas", lastName: "Meyer", company: "Field Notes Co. (Demo)", role: "Founder", email: "jonas@example.com", notes: "Synthetic portfolio contact. Interested in a lightweight customer workflow." },
+    { userId, firstName: "Priya", lastName: "Nair", company: "Lumen Health (Demo)", role: "Partnerships Lead", email: "priya@example.com", notes: "Synthetic portfolio contact. Follow up after the product review." },
   ]);
   const rows = await db.select({ id: contacts.id }).from(contacts).where(eq(contacts.userId, userId)).orderBy(asc(contacts.id));
   const ids = rows.map(r => r.id); if (ids.length >= 3) {

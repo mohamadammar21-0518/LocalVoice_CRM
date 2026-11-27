@@ -11,6 +11,7 @@ import type {
 } from "../../shared/crm";
 import type { Workspace } from "./store";
 import { readTwentyMetadata } from "./twentyMetadata";
+import { demoMode, requireExternalIntegrations } from "../_core/demo";
 
 export type RemoteSchema = {
   objects: {
@@ -37,6 +38,7 @@ const configurationError = (message: string): never => {
   throw new TRPCError({ code: "PRECONDITION_FAILED", message });
 };
 export function connectionStatus(w: Workspace) {
+  if (demoMode()) return [{ id: "local" as const, configured: true, detail: "Synthetic demo records in the local database" }];
   return [
     {
       id: "local" as const,
@@ -76,6 +78,7 @@ export function configuredValue(value: string | undefined): boolean {
   return Boolean(value?.trim() && !/^(?:REPLACE_|CHANGE_|YOUR_|PLACEHOLDER|<)/i.test(value.trim()));
 }
 export function remoteSettings(w: Workspace) {
+  requireExternalIntegrations();
   if (w.provider === "twenty") {
     if (
       process.env.TWENTY_WORKSPACE_ID !== w.id ||
@@ -204,6 +207,7 @@ function normalized(
   };
 }
 export function remoteProvider(w: Workspace, ctx: TrpcContext): CrmProvider {
+  requireExternalIntegrations();
   const sf = salesforceRouter.createCaller(ctx);
   const path = (key: string, id?: string) =>
     `${w.provider === "twenty" ? "/rest/" : "/crm/v3/objects/"}${mappedObject(w, key).remoteObject}${id ? `/${safeId(id)}` : ""}`;

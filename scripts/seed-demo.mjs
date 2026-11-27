@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import "dotenv/config";
+const origin = process.env.APP_ORIGIN;
+assert.ok(origin && ["localhost", "127.0.0.1"].includes(new URL(origin).hostname), "Seed locally before public deployment");
+const login = await fetch(`${origin}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify({ username: process.env.LOCAL_ADMIN_USERNAME, password: process.env.LOCAL_ADMIN_PASSWORD }), signal: AbortSignal.timeout(15000) });
+assert.equal(login.status, 200, "Demo login failed");
+const cookie = login.headers.get("set-cookie")?.split(";")[0];
+assert.ok(cookie);
+const headers = { Cookie: cookie, Origin: origin, "Content-Type": "application/json" };
+const me = await fetch(`${origin}/api/trpc/auth.me`, { headers, signal: AbortSignal.timeout(10000) }).then(r => r.json());
+assert.equal(me.result?.data?.json?.demoMode, true, "Seeding requires server-enforced DEMO_MODE=true");
+const seeded = await fetch(`${origin}/api/trpc/dashboard.seed`, { method: "POST", headers, body: JSON.stringify({ json: null }), signal: AbortSignal.timeout(10000) });
+assert.equal(seeded.status, 200);
+console.log("Demo seed completed (existing contacts are preserved; inspect the demo UI).");

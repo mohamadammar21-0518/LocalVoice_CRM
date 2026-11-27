@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+# Only this exact nonfunctional example placeholder is exempt, including history.
+[[allowlists]]
+description = "Documented Docker example password placeholder"
+condition = "AND"
+paths = ['''(^|[/\\])\.env\.docker\.example$''']
+regexTarget = "match"
+regexes = ['''^LOCAL_ADMIN_PASSWORD=replace-with-at-least-12-characters\s*$''']

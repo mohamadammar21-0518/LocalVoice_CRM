@@ -17,6 +17,9 @@ import {
   Database,
   ShieldCheck,
   Plug,
+  Building2,
+  BriefcaseBusiness,
+  Users,
 } from "lucide-react";
 import {
   blueprintSchema,
@@ -351,8 +354,8 @@ export default function CrmStudio() {
       <div className="studio-banner">
         <div>
           <p className="eyebrow">CRM Studio</p>
-          <h2>A workspace shaped around your business.</h2>
-          <p>Start with a template, customize your data, then work by voice.</p>
+          <h2>Your CRM, ready to build.</h2>
+          <p>Choose a starting point. Review its fields before creating a workspace.</p>
         </div>
         <Database size={38} />
       </div>
@@ -396,10 +399,12 @@ export default function CrmStudio() {
                 className={`studio-card studio-workspace studio-template studio-template-${t.id}`}
                 onClick={() => setDraft(structuredClone(t.blueprint))}
               >
-                <span className="studio-template-icon"><Sparkles size={22} /></span>
+                <span className="studio-template-icon" aria-hidden="true">{t.id === "sales" ? <BriefcaseBusiness size={22} /> : t.id === "recruitment" ? <Users size={22} /> : <Building2 size={22} />}</span>
+                <span className="template-category">{t.blueprint.objects.length} connected objects</span>
                 <strong>{t.blueprint.name}</strong>
                 <span>{t.blueprint.description}</span>
                 <span className="studio-object-chips">{t.blueprint.objects.map(o => <span key={o.key}>{o.plural}</span>)}</span>
+                <div className="template-schema-preview" aria-label="Included fields">{t.blueprint.objects.slice(0, 2).map(o => <div key={o.key}><b>{o.plural}</b><span>{o.fields.slice(0, 3).map(f => f.label).join(" · ")}</span></div>)}</div>
                 <small>
                   {t.blueprint.objects.reduce((n, o) => n + o.fields.length, 0)} fields included · Customize template →
                 </small>
@@ -407,7 +412,7 @@ export default function CrmStudio() {
             ))}
           </div>
           {!crmTemplates.some(t => `${t.blueprint.name} ${t.blueprint.description} ${t.blueprint.objects.map(o => o.plural).join(" ")}`.toLowerCase().includes(templateSearch.toLowerCase().trim())) && <div className="studio-card" role="status"><h3>No matching templates</h3><p>Try sales, property or recruitment, or describe your business below.</p><Button variant="outline" onClick={() => setTemplateSearch("")}>Show all templates</Button></div>}
-          <TwentyGallery onUseRealEstate={() => { setDraft(structuredClone(crmTemplates.find(t => t.id === "twenty-real-estate")!.blueprint)); window.scrollTo({ top: 0, behavior: "instant" }); }} />
+          <details className="studio-card"><summary>Explore external Twenty applications</summary><TwentyGallery onUseRealEstate={() => { setDraft(structuredClone(crmTemplates.find(t => t.id === "twenty-real-estate")!.blueprint)); window.scrollTo({ top: 0, behavior: "instant" }); }} /></details>
           <div className="studio-card studio-twenty-guide">
             <div><p className="eyebrow">Connect to Twenty</p><h3>Your template, inside your CRM.</h3><p>The library includes LocalVoice starters and a labeled adaptation of Twenty’s real-estate schema. To create their objects in Twenty, first create a workspace here, then open <strong>Connections → Preview Twenty provisioning</strong>. Review the changes before confirming.</p><p>A configured Twenty API key is required. Existing local records are not copied automatically. The official application catalog links to full upstream apps that require separate installation.</p></div>
             <a href="https://github.com/twentyhq/twenty" target="_blank" rel="noreferrer" className="studio-resource-link">Explore Twenty ↗</a>
@@ -1328,7 +1333,7 @@ function Connections({
             setMappings(pretty(next === w.provider ? w.mappings : w.providerMappings?.[next] ?? {}));
           }}
         >
-          {["local", "twenty", "salesforce", "hubspot"].map(p => (
+          {w.connections.map(c => c.id).map(p => (
             <option key={p} disabled={!w.connections.find(c => c.id === p)?.configured}>{p}</option>
           ))}
         </select>

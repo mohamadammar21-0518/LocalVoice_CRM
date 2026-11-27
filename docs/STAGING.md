@@ -32,7 +32,8 @@ Do not add `down -v`: that deletes staging data. Do not regenerate the password 
 `check-staging.mjs` checks the production page, security headers, readiness, login, cookie flags, unauthenticated voice rejection, foreign-origin mutation rejection and ten concurrent authenticated workspace reads. That is a smoke test, not a production capacity benchmark.
 
 ```powershell
-docker exec localvoice-staging-app-1 node --import tsx scripts/smoke-studio.ts --run
+# Historical command: the hardened image no longer includes tsx/development tooling.
+# Run authenticated host-side smoke checks with node --use-system-ca scripts/check-staging.mjs.
 node --import tsx scripts/staging-recovery.ts
 node --use-system-ca scripts/check-components.mjs --run --voice
 node --use-system-ca scripts/check-call-hubspot.mjs

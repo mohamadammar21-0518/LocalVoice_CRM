@@ -18,8 +18,14 @@ class EnglishDictation:
         from vosk import Model, SetLogLevel
         SetLogLevel(-1)
         location = os.getenv("VOSK_MODEL_PATH", "models/vosk-model-small-en-us-0.15")
+        # Resolve a relative path against this script's directory so the model is
+        # found regardless of the working directory the service is started from.
+        if not os.path.isabs(location):
+            location = os.path.join(os.path.dirname(os.path.abspath(__file__)), location)
         if os.path.isdir(location):
             self.model = Model(location)
+        else:
+            print(f"English dictation model not found at {location}; set VOSK_MODEL_PATH to a valid Vosk model directory", flush=True)
 
     def decode(self, queue_ms, identifier, sequence, final, audio):
         from vosk import KaldiRecognizer

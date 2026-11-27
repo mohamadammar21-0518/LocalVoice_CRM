@@ -49,10 +49,19 @@ jobs:
         run: corepack pnpm install --frozen-lockfile
       - name: TypeScript
         run: corepack pnpm check
+      - name: Production configuration regression
+        run: node --test scripts/production-config.test.mjs
       - name: Server tests
         run: corepack pnpm test
       - name: Client tests
         run: corepack pnpm test:client
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python dataset and speech evaluation tests
+        run: |
+          python -m unittest discover -s training -p 'test_*.py'
+          python -m unittest discover -s scripts -p 'test_*.py'
       - name: Production build
         run: corepack pnpm build
       - name: Apply migrations to empty database
@@ -61,12 +70,32 @@ jobs:
         run: |
           corepack pnpm db:push
           corepack pnpm db:migrate
+      - name: Install database recovery client
+        run: sudo apt-get update && sudo apt-get install -y default-mysql-client
+      - name: Disposable encrypted backup and restore drill
+        env:
+          BACKUP_DRILL_DISPOSABLE: "true"
+          BACKUP_DRILL_ADMIN_URL: mysql://root:ci_root_password@127.0.0.1:3306/mysql
+        run: node scripts/backup-drill.mjs
       - name: Authenticated API smoke test
         run: |
           node dist/index.js > /tmp/localvoice-ci.log 2>&1 &
           app_pid=$!
           trap 'kill "$app_pid" 2>/dev/null || true' EXIT
           node scripts/ci-smoke.mjs
+      - name: Install browser
+        run: corepack pnpm exec playwright install --with-deps chromium
+      - name: Browser acceptance on disposable CI database
+        env:
+          E2E_DISPOSABLE: "true"
+          E2E_BASE_URL: http://127.0.0.1:3000
+        run: |
+          node dist/index.js > /tmp/localvoice-browser.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          node scripts/ci-smoke.mjs
+          corepack pnpm test:e2e
+          node scripts/load-smoke.mjs
       - name: Production dependency audit
         run: corepack pnpm audit --prod --audit-level low
       - name: Validate Compose files
@@ -79,14 +108,25 @@ jobs:
           TWENTY_IMAGE: twentycrm/twenty:latest
         run: |
           cp .env.docker.example .env.docker
+          cp .env.demo.example .env.demo
           cp .env.example .env.staging
           docker compose -f docker-compose.yml --env-file .env.docker.example config --quiet
+          docker compose -p localvoice-demo -f docker-compose.yml -f docker-compose.demo.yml --env-file .env.demo.example config --quiet
           docker compose -f docker-compose.staging.yml --env-file .env.docker.example config --quiet
           docker compose -f docker-compose.twenty.yml --env-file .env.docker.example config --quiet
+      - name: Validate production overlay
+        env:
+          APP_IMAGE: localvoice-app:validation
+          MIGRATION_IMAGE: localvoice-migrate:validation
+          SPEECH_IMAGE: localvoice-speech:validation
+          TTS_IMAGE: localvoice-tts:validation
+          OLLAMA_IMAGE: ollama/ollama:validation
+          TLS_DIRECTORY: ./models
+        run: docker compose --env-file .env.docker.example -f docker-compose.yml -f docker-compose.production.yml config --no-env-resolution --quiet
 
   security:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,6 +141,36 @@ jobs:
         uses: aquasecurity/trivy-action@0.33.1
         with:
           image-ref: localvoice-crm:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+      - name: Build migration image
+        run: docker build --target staging -t localvoice-migrate:ci .
+      - name: Scan migration image
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: localvoice-migrate:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+      - name: Build speech image
+        run: docker build -f Dockerfile.speech -t localvoice-speech:ci .
+      - name: Scan speech image
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: localvoice-speech:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+      - name: Build TTS image
+        run: docker build -f Dockerfile.tts -t localvoice-tts:ci .
+      - name: Scan TTS image
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: localvoice-tts:ci
           format: table
           exit-code: "1"
           ignore-unfixed: true

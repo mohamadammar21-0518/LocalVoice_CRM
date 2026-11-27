@@ -1,10 +1,12 @@
 FROM python:3.12-slim
 
 WORKDIR /tts
-RUN useradd --create-home --uid 10001 localvoice
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 localvoice
 
-COPY requirements.lock.txt .
-RUN pip install --no-cache-dir -r requirements.lock.txt
+COPY requirements.tts.lock.txt .
+RUN pip install --no-cache-dir -r requirements.tts.lock.txt && pip check
 
 COPY tts_server.py .
 COPY malay_speech.py .

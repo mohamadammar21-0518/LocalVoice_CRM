@@ -79,6 +79,10 @@ function optionalNumberSetting(name: string) {
   return value;
 }
 export function validateEnvironment() {
+  if (!/^[a-z0-9_]{3,32}$/.test(ENV.localAdminUsername)) throw new Error("LOCAL_ADMIN_USERNAME must be 3–32 lowercase letters, digits or underscores");
+  for (const [name, value] of Object.entries({ JWT_SECRET: ENV.cookieSecret, LOCAL_ADMIN_PASSWORD: ENV.localAdminPassword })) {
+    if (/^(REPLACE_|CHANGE_|YOUR_|PLACEHOLDER)/i.test(value)) throw new Error(`Replace the ${name} example value before starting`);
+  }
   if (Number(process.env.APP_REPLICA_COUNT ?? "1") !== 1) throw new Error("This release supports one app replica; voice sessions and review locks are process-local");
   if (ENV.cookieSecret.length < 32 || ENV.cookieSecret.startsWith("change-me")) throw new Error("Set JWT_SECRET to at least 32 random characters");
   if (!ENV.databaseUrl) throw new Error("DATABASE_URL is required");

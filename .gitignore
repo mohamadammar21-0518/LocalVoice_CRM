@@ -142,3 +142,6 @@ models/
 
 
 .env.docker
+.env.demo
+playwright-report/
+test-results/

@@ -2,6 +2,7 @@ packages:
   - "."
 
 overrides:
+  "@hono/node-server@>=2.0.0 <2.1.6": "2.1.6"
   "tailwindcss>nanoid": "3.3.7"
   "body-parser@<1.20.9": "1.20.9"
   "body-parser@>=2.0.0 <2.4.0": "2.4.0"

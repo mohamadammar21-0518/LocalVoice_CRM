@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Server } from "node:http";
+import { request as httpRequest } from "node:http";
 import { COOKIE_NAME } from "../shared/const";
 import { createApp } from "./_core/index";
 import { createLocalSession } from "./_core/localAuth";
@@ -32,6 +33,20 @@ beforeEach(() => {
 });
 afterAll(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); Object.assign(ENV, original); });
 describe("authenticated voice transport", () => {
+  it("routes cross-site OAuth callbacks to state validation without allowing other cross-site requests", async () => {
+    for (const path of ["/api/hubspot/callback", "/api/salesforce/callback"]) {
+      const response = await fetch(origin + path, { headers: { "Sec-Fetch-Site": "cross-site" } });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain("could not be verified");
+      expect((await fetch(origin + path, { method: "POST", headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+    }
+    expect((await fetch(origin + "/api/trpc/auth.me", { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+    const wrongHostStatus = await new Promise<number | undefined>((resolve, reject) => {
+      const request = httpRequest(origin + "/api/hubspot/callback", { headers: { Host: "untrusted.example", "Sec-Fetch-Site": "cross-site" } }, response => { response.resume(); resolve(response.statusCode); });
+      request.on("error", reject); request.end();
+    });
+    expect(wrongHostStatus).toBe(403);
+  });
   it("finalizes each live segment once and rejects access by another user", async () => {
     expect((await fetch(`${origin}/api/voice/live/start`, { method: "POST" })).status).toBe(401);
     const started = await fetch(`${origin}/api/voice/live/start`, { method: "POST", headers: { Cookie: cookie } });

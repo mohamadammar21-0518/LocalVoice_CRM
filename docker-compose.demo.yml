@@ -1,0 +1,12 @@
+# Use a separate project name and fresh volumes; never attach real CRM data.
+# docker compose --env-file .env.demo -p localvoice-demo -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+services:
+  app:
+    env_file: !override [.env.demo]
+    environment:
+      DEMO_MODE: "true"
+      APP_REPLICA_COUNT: "1"
+    deploy:
+      replicas: 1
+  migrate:
+    env_file: !override [.env.demo]

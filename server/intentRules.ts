@@ -32,9 +32,21 @@ export function blueprintStructuralIntent(
 
 /** Conservative shortcuts for common commands; complex requests go to the local model. */
 export function commonCrmIntent(prompt: string, contextName?: string) {
-  const text = prompt.trim().replace(/[?.!]$/, "");
+  const text = prompt.trim().replace(/^please\s+/i, "").replace(/[?.!]$/, "");
   const base = { contactQuery: null as string | null, taskFilter: "all" as "all" | "open" | "overdue", limit: 5, actions: [] as { type: string; contactName: string; note: string | null; taskTitle: string | null; dueDate: null; dateExpression: string | null; reason: null }[] };
   const person = (value: string) => /^(him|her|them|dia)$/i.test(value.trim()) ? contextName ?? value.trim() : value.trim();
+  // Only this explicit three-clause grammar is safe to compose without a model.
+  // Commas delimit quoted note content; ambiguous/more complex requests fall through.
+  const compound = /^look up ([^,;]+), add a note that ([^,;]+), and remind me (today|tomorrow|next (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|in \d{1,3} days?|\d{4}-\d{2}-\d{2}) to ([^,;]+)$/i.exec(text);
+  if (compound && !compound.slice(1).some(part => /\b(?:and|then|unless|instead|except)\b|["“”]/i.test(part))) {
+    const name = person(compound[1]);
+    const action = { contactName: name, note: null, taskTitle: null, dueDate: null, dateExpression: null, reason: null };
+    return { ...base, kind: "propose", contactQuery: name, actions: [
+      { ...action, type: "lookup_contact" },
+      { ...action, type: "add_note", note: compound[2] },
+      { ...action, type: "create_follow_up", taskTitle: compound[4], dateExpression: compound[3] },
+    ] };
+  }
   if (/^(delete|remove|hapus|padam)\b/i.test(text) || /^(send|hantar)\b.*\b(email|e-mail|e-mel)\b/i.test(text) || /\b(weather|cuaca)\b/i.test(text)) return { ...base, kind: "unsupported" };
   if (/^(how many|berapa banyak|berapa jumlah)\b/i.test(text) && /\b(contacts?|tasks?|follow-ups?|kenalan|tugasan|susulan)\b/i.test(text)) return { ...base, kind: "dashboard" };
   if (/^(dashboard|overview|summary|ringkasan|gambaran keseluruhan|status crm)$/i.test(text)) return { ...base, kind: "dashboard" };
@@ -48,7 +60,7 @@ export function commonCrmIntent(prompt: string, contextName?: string) {
   }
   let match = /^(?:what did I (?:last )?discuss with|what was my last conversation with|show (?:the )?(?:history|notes|interactions) (?:for|with)|tunjukkan (?:nota|sejarah|interaksi) (?:untuk|dengan))\s+(.+)$/i.exec(text);
   if (match) return { ...base, kind: "history", contactQuery: person(match[1]), limit: /\blast\b/i.test(text) ? 1 : 5 };
-  match = /^(?:look up|find|search for|cari)\s+([^,;]+)$/i.exec(text);
+  match = /^(?:look up|find|search for|cari)\s+(?:contact\s+)?([^,;]+)$/i.exec(text);
   if (match && !/\b(and|then|dan|kemudian)\b/i.test(match[1])) return { ...base, kind: "contacts", contactQuery: person(match[1]) };
   if (/^(show|list|tunjukkan|senaraikan) (?:all |my |semua )?(?:contacts|kenalan)$/i.test(text)) return { ...base, kind: "contacts" };
   match = /^(?:who is|contact details for|details for|siapa|butiran kenalan)\s+(.+)$/i.exec(text);

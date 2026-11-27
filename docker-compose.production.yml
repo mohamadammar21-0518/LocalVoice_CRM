@@ -1,0 +1,47 @@
+# Overlay on docker-compose.yml. Supply immutable image digests built by CI.
+# docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.production.yml up -d --no-build
+services:
+  app:
+    image: ${APP_IMAGE:?Set APP_IMAGE to the verified runtime image digest}
+    env_file: !override [.env.production]
+    environment:
+      DEMO_MODE: "true"
+      APP_REPLICA_COUNT: "1"
+      HTTPS_PORT: "3443"
+      HTTPS_PFX_PATH: /app/tls/site.pfx
+      OLLAMA_BASE_URL: http://ollama:11434
+    ports: !override ["443:3443"]
+    volumes:
+      - ${TLS_DIRECTORY:?Set TLS_DIRECTORY to the certificate directory}:/app/tls:ro
+    depends_on:
+      ollama: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:3000/api/health/live',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging: &bounded-logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  migrate:
+    image: ${MIGRATION_IMAGE:?Set MIGRATION_IMAGE to the verified staging image digest}
+    env_file: !override [.env.production]
+    logging: *bounded-logs
+  speech:
+    image: ${SPEECH_IMAGE:?Set SPEECH_IMAGE to the verified speech image digest}
+    logging: *bounded-logs
+  tts:
+    image: ${TTS_IMAGE:?Set TTS_IMAGE to the verified TTS image digest}
+    logging: *bounded-logs
+  mysql:
+    logging: *bounded-logs
+  ollama:
+    image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE to a tested ollama/ollama image digest}
+    volumes: [ollama_models:/root/.ollama]
+    networks: [voice]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging: *bounded-logs
+volumes:
+  ollama_models:

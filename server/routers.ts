@@ -29,6 +29,7 @@ import {
 } from "./db";
 import { semanticSearchContacts, invalidateContactCache } from "./_core/embeddings";
 import { ENV } from "./_core/env";
+import { demoMode } from "./_core/demo";
 import { requireDb } from "./db";
 import bcrypt from "bcryptjs";
 
@@ -91,7 +92,7 @@ export const appRouter = router({
       if (!ctx.user) return null;
       // Never expose the password hash or session version to the client.
       const { passwordHash: _hash, sessionVersion: _sv, ...safe } = ctx.user;
-      return safe;
+      return { ...safe, demoMode: demoMode() };
     }),
 
     logout: protectedProcedure.mutation(async ({ ctx }) => {
@@ -168,7 +169,7 @@ export const appRouter = router({
     get: protectedProcedure.query(({ ctx }) => getDashboard(ctx.user.id)),
 
     seed: adminProcedure.mutation(({ ctx }) => {
-      if (ENV.isProduction) {
+      if (ENV.isProduction && !demoMode()) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Demo data is disabled in production" });
       }
       return seedDemoData(ctx.user.id);
@@ -250,7 +251,7 @@ export const appRouter = router({
       .query(({ ctx, input }) => searchContacts(ctx.user.id, input.query, input.limit)),
 
     semanticSearch: protectedProcedure
-      .input(z.object({ query: z.string().min(1) }))
+      .input(z.object({ query: z.string().min(1).max(240) }))
       .query(async ({ ctx, input }) => {
         const user = requireUser(ctx);
         // Try vector search first; fall back to LIKE when embeddings are unavailable.

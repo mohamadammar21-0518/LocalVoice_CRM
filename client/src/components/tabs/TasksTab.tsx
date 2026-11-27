@@ -133,7 +133,7 @@ export function TasksTab({ hubspotConnected }: TasksTabProps) {
   });
 
   // We need a contact list for the task form dropdowns
-  const contactsQuery = trpc.contacts.list.useQuery({ limit: 200 });
+  const contactsQuery = trpc.contacts.list.useQuery({ limit: 200 }, { enabled: showNewTask || editingTask !== null });
 
   const emptyTask: TaskFormValues = { contactId: "", title: "", dueAt: "" };
 
