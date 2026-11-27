@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import {
   blueprintSchema,
+  mappingSchema,
   crmTemplates,
   type Blueprint,
   type CrmRecord,
@@ -33,6 +35,7 @@ import "./crm-studio.css";
 import TrainingLab from "./TrainingLab";
 import StudioGettingStarted from "./StudioGettingStarted";
 import TwentyGallery from "./TwentyGallery";
+import ConnectionMappingEditor from "./ConnectionMappingEditor";
 
 const error = (e: { message: string }) => toast.error(e.message);
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
@@ -321,6 +324,7 @@ function AddField({
 }
 
 export default function CrmStudio() {
+  const reduceMotion = useReducedMotion();
   const [id, setId] = useState<string>();
   const [draft, setDraft] = useState<Blueprint>();
   const [description, setDescription] = useState("");
@@ -394,21 +398,27 @@ export default function CrmStudio() {
           </div>
           <div className="studio-grid">
             {crmTemplates.filter(t => `${t.blueprint.name} ${t.blueprint.description} ${t.blueprint.objects.map(o => o.plural).join(" ")}`.toLowerCase().includes(templateSearch.toLowerCase().trim())).map(t => (
-              <button
+              <motion.button
                 key={t.id}
+                type="button"
+                whileHover={reduceMotion ? undefined : { y: -3 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.99 }}
+                transition={{ duration: 0.16 }}
                 className={`studio-card studio-workspace studio-template studio-template-${t.id}`}
                 onClick={() => setDraft(structuredClone(t.blueprint))}
               >
                 <span className="studio-template-icon" aria-hidden="true">{t.id === "sales" ? <BriefcaseBusiness size={22} /> : t.id === "recruitment" ? <Users size={22} /> : <Building2 size={22} />}</span>
-                <span className="template-category">{t.blueprint.objects.length} connected objects</span>
+                <span className="template-category">{t.blueprint.objects.length} connected objects · Editable starter</span>
                 <strong>{t.blueprint.name}</strong>
                 <span>{t.blueprint.description}</span>
+                {t.id === "delivery" && <span className="template-workflow">Client brief → Project → Milestone → Delivery</span>}
+                {t.id === "support" && <span className="template-workflow">Customer → Ticket → Investigation → Resolution</span>}
                 <span className="studio-object-chips">{t.blueprint.objects.map(o => <span key={o.key}>{o.plural}</span>)}</span>
                 <div className="template-schema-preview" aria-label="Included fields">{t.blueprint.objects.slice(0, 2).map(o => <div key={o.key}><b>{o.plural}</b><span>{o.fields.slice(0, 3).map(f => f.label).join(" · ")}</span></div>)}</div>
                 <small>
                   {t.blueprint.objects.reduce((n, o) => n + o.fields.length, 0)} fields included · Customize template →
                 </small>
-              </button>
+              </motion.button>
             ))}
           </div>
           {!crmTemplates.some(t => `${t.blueprint.name} ${t.blueprint.description} ${t.blueprint.objects.map(o => o.plural).join(" ")}`.toLowerCase().includes(templateSearch.toLowerCase().trim())) && <div className="studio-card" role="status"><h3>No matching templates</h3><p>Try sales, property or recruitment, or describe your business below.</p><Button variant="outline" onClick={() => setTemplateSearch("")}>Show all templates</Button></div>}
@@ -1300,25 +1310,34 @@ function Connections({
     { workspaceId, object: object || undefined, provider },
     { enabled: false, retry: false }
   );
+  let mappingError = "";
+  try { mappingSchema.parse(JSON.parse(mappings)); } catch { mappingError = "Use valid object and field API names. Each mapped object needs a remote object name."; }
+  const editable = w.role === "owner" && !configure.isPending;
+  const chooseProvider = (next: ProviderId) => {
+    setProvider(next); setObject("");
+    setMappings(pretty(next === w.provider ? w.mappings : w.providerMappings?.[next] ?? {}));
+  };
   return (
     <div className="studio-stack">
+      <div className="connection-intro"><p className="eyebrow">Workspace connections</p><h3>Your records, in the right place.</h3><p>Choose a provider, map its fields, then save your settings. Configuration presence does not verify account access.</p><span className="studio-pill">Active provider: {w.provider === "local" ? "Local CRM" : w.provider}</span>{w.role !== "owner" && <p role="status">You can inspect this workspace. Only its owner can change connections.</p>}</div>
       <div className="studio-grid">
         {w.connections.map(c => (
-          <div className="studio-card studio-stack" key={c.id}>
+          <button type="button" className="studio-card studio-stack connection-provider" key={c.id} aria-pressed={provider === c.id} disabled={!editable || !c.configured} onClick={() => chooseProvider(c.id)}>
             <Plug size={24} />
-            <h3>{c.id}</h3>
+            <strong>{c.id === "local" ? "Local CRM" : c.id === "hubspot" ? "HubSpot" : c.id === "salesforce" ? "Salesforce" : "Twenty"}</strong>
             <span className="studio-pill">
-              {c.configured ? "Configuration present" : "Not configured"}
+              {c.id === w.provider ? "Active in workspace" : c.configured ? "Configuration present" : "Not configured"}
             </span>
             <p>{c.detail}</p>
-          </div>
+            {provider === c.id && provider !== w.provider && <small>Selected · save below to activate</small>}
+          </button>
         ))}
       </div>
       <div className="studio-card studio-stack">
-        <h3>System of record</h3>
-        <p>
+        <p className="eyebrow">01 / Choose where records live</p><h3>System of record</h3>
+        <details><summary>Workspace identifier</summary><p>
           Workspace ID: <code>{workspaceId}</code>
-        </p>
+        </p></details>
         <p>
           Switching providers does not copy records. Local data remains
           available when you switch back.
@@ -1326,34 +1345,32 @@ function Connections({
         <select
           aria-label="CRM provider"
           value={provider}
-          disabled={w.role !== "owner"}
-          onChange={e => {
-            const next = e.target.value as ProviderId;
-            setProvider(next);
-            setMappings(pretty(next === w.provider ? w.mappings : w.providerMappings?.[next] ?? {}));
-          }}
+          disabled={!editable}
+          onChange={e => chooseProvider(e.target.value as ProviderId)}
         >
           {w.connections.map(c => c.id).map(p => (
             <option key={p} disabled={!w.connections.find(c => c.id === p)?.configured}>{p}</option>
           ))}
         </select>
-        <label>
+        {provider === "local" ? <div className="connection-local-note"><strong>Local CRM needs no field mapping.</strong><p>Your template fields are stored directly in this application. External connections are optional.</p></div> : <><p className="eyebrow">02 / Match your fields</p><ConnectionMappingEditor blueprint={w.blueprint} value={mappings} disabled={!editable} onChange={setMappings} /></>}
+        <details><summary>Advanced mapping JSON</summary><label>
           Object and field mappings
           <Textarea
             className="studio-code"
             rows={9}
             value={mappings}
-            disabled={w.role !== "owner"}
+            disabled={!editable}
             onChange={e => setMappings(e.target.value)}
           />
         </label>
         <small>
           Example:{" "}
           {`{"contacts":{"remoteObject":"Contact","fields":{"name":"LastName","email":"Email"}}}`}
-        </small>
+        </small></details>
+        {mappingError && <p role="alert">{mappingError}</p>}
         {w.role === "owner" && (
           <Button
-            disabled={configure.isPending}
+            disabled={configure.isPending || !!mappingError}
             onClick={() => {
               try {
                 configure.mutate({
@@ -1367,10 +1384,10 @@ function Connections({
               }
             }}
           >
-            Save provider and mappings
+            {configure.isPending ? "Saving connection settings…" : "Save connection settings"}
           </Button>
         )}
-        <div className="studio-row">
+        <div className="connection-inspection studio-stack"><p className="eyebrow">03 / Inspect access</p><h3>Inspect selected provider schema</h3><p>This reads available schema. It does not write CRM records or verify every operation.</p><div className="studio-row">
           <Input
             placeholder="Optional remote object name"
             aria-label="Remote object"
@@ -1379,17 +1396,18 @@ function Connections({
           />
           <Button
             variant="outline"
-            disabled={schema.isFetching}
+            disabled={schema.isFetching || configure.isPending || !w.connections.find(c => c.id === provider)?.configured}
             onClick={() => void schema.refetch()}
           >
-            Inspect selected provider schema
+            {schema.isFetching ? "Inspecting schema…" : "Inspect selected provider schema"}
           </Button>
         </div>
         {schema.error && <p role="alert">{schema.error.message}</p>}
         {schema.data && (
-          <pre className="studio-code">{pretty(schema.data)}</pre>
+          <><p role="status">Schema received for {provider}. Field mappings still need your review.</p><details><summary>View schema response</summary><pre className="studio-code">{pretty(schema.data)}</pre></details></>
         )}
-        {w.role === "owner" && (
+        </div>
+        {w.role === "owner" && w.connections.some(c => c.id === "twenty") && (
           <div className="studio-review studio-stack">
             <h3>Create this CRM in Twenty</h3>
             <p>
@@ -1402,6 +1420,7 @@ function Connections({
               disabled={
                 previewTwenty.isPending ||
                 deployTwenty.isPending ||
+                !w.connections.find(c => c.id === "twenty")?.configured ||
                 w.deployment?.status === "running"
               }
               onClick={() => previewTwenty.mutate({ workspaceId })}

@@ -87,6 +87,40 @@ for split, rows in splits.items():
     excludedSentenceIds=sorted(EXCLUDED_SENTENCES),
     limits=LIMITS, seed=42, epochs=EPOCHS), indent=2))
 ''')
+md('''## CRM speech supplement
+Generate fictional English and Malay CRM requests locally in Colab with eSpeak NG. These synthetic recordings supplement human public training speech. Validation and test remain human FLEURS recordings. Evaluate separately on consented human CRM requests before using the candidate for dictation.
+''')
+code('''import itertools, shutil
+if not shutil.which('espeak-ng'):
+    subprocess.run(['apt-get', '-qq', 'update'], check=True)
+    subprocess.run(['apt-get', '-qq', 'install', '-y', 'espeak-ng'], check=True)
+patterns = {
+    'en': ['Add a note for {name} about the renewal.', 'Change the owner of the deal to {name}.',
+           'Find the contact named {name}.', 'Schedule a follow up with {name} tomorrow.',
+           'Cancel the change to the record for {name}.', 'Which contact named {name} did you mean?'],
+    'ms': ['Tambah nota untuk {name} tentang pembaharuan kontrak.', 'Tukar pemilik urus niaga kepada {name}.',
+           'Cari kenalan bernama {name}.', 'Jadualkan panggilan susulan dengan {name} esok.',
+           'Batalkan perubahan pada rekod {name}.', 'Kenalan bernama {name} yang mana satu?']}
+supplement = []
+for lang, phrases in patterns.items():
+    for i, (phrase, name) in enumerate(itertools.product(phrases, ['Maya Chen', 'Amir Hassan', 'Sara Tan', 'Daniel Lee'])):
+        text = phrase.format(name=name)
+        path = RUN.parent / f'{RUN.name}-crm-{lang}-{i}.wav'
+        voice = 'en-us' if lang == 'en' else 'ms'
+        subprocess.run(['espeak-ng', '-v', voice, '-s', str([140, 160, 180][i % 3]),
+                        '-w', str(path), text], check=True)
+        supplement.append(dict(audio=str(path), text=text, language=lang, source='synthetic-crm',
+                               split='train', sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+assert len({r['sha256'] for r in supplement}) == len(supplement)
+assert all(r['sha256'] not in seen_audio for r in supplement)
+splits['train'].extend(supplement)
+(RUN/'train-manifest.json').write_text(json.dumps(splits['train'], indent=2))
+provenance = json.loads((RUN/'provenance.json').read_text())
+provenance['crmSupplement'] = dict(count=len(supplement), scope='train only', engine=
+    subprocess.check_output(['espeak-ng', '--version'], text=True).strip())
+(RUN/'provenance.json').write_text(json.dumps(provenance, indent=2))
+print('Synthetic CRM training clips:', len(supplement))
+''')
 md('''## Baseline and training
 The baseline and candidate below use the same held-out recordings, decoding settings and text normalization. Reported GPU decoding latency is **not comparable** to the local CPU service benchmark. Checkpoints are selected using validation loss only; test data never goes into the trainer.
 ''')

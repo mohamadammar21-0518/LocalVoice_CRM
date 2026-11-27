@@ -1,7 +1,7 @@
 /** Pure checks: never prints values or contacts external services. */
 export function validateProductionConfig(env) {
   const failures = [];
-  for (const key of ['APP_IMAGE', 'MIGRATION_IMAGE', 'SPEECH_IMAGE', 'TTS_IMAGE', 'OLLAMA_IMAGE']) {
+  for (const key of ['APP_IMAGE', 'MIGRATION_IMAGE', 'SPEECH_IMAGE', 'TTS_IMAGE', 'OLLAMA_IMAGE', 'MYSQL_IMAGE']) {
     if (!/^\S+@sha256:[a-f0-9]{64}$/.test(env[key] ?? '')) failures.push(`${key} must reference a verified sha256 image digest`);
   }
   if (env.DEMO_MODE !== 'true') failures.push('This portfolio deployment requires DEMO_MODE=true');

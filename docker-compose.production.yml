@@ -16,7 +16,7 @@ services:
     depends_on:
       ollama: { condition: service_started }
     healthcheck:
-      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:3000/api/health/live',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "require('node:http').get({hostname:'127.0.0.1',port:process.env.PORT||3000,path:'/api/health/ready',headers:{Host:new URL(process.env.APP_ORIGIN).host}},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1)).setTimeout(4500,function(){this.destroy()})"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -35,6 +35,7 @@ services:
     image: ${TTS_IMAGE:?Set TTS_IMAGE to the verified TTS image digest}
     logging: *bounded-logs
   mysql:
+    image: ${MYSQL_IMAGE:?Set MYSQL_IMAGE to the verified MySQL image digest}
     logging: *bounded-logs
   ollama:
     image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE to a tested ollama/ollama image digest}

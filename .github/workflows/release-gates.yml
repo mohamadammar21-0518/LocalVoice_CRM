@@ -87,6 +87,7 @@ jobs:
         run: corepack pnpm exec playwright install --with-deps chromium
       - name: Browser acceptance on disposable CI database
         env:
+          DEMO_MODE: "true"
           E2E_DISPOSABLE: "true"
           E2E_BASE_URL: http://127.0.0.1:3000
         run: |
@@ -121,6 +122,7 @@ jobs:
           SPEECH_IMAGE: localvoice-speech:validation
           TTS_IMAGE: localvoice-tts:validation
           OLLAMA_IMAGE: ollama/ollama:validation
+          MYSQL_IMAGE: mysql:validation
           TLS_DIRECTORY: ./models
         run: docker compose --env-file .env.docker.example -f docker-compose.yml -f docker-compose.production.yml config --no-env-resolution --quiet
 

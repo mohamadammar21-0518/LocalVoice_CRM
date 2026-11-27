@@ -2,9 +2,9 @@
 
 **A local-first voice CRM copilot for English and Malay workflows.**
 
-Local deployment: [startup and recovery guide](docs/STAGING.md). Latest checks and remaining limits: [16 October release verification](docs/RELEASE_CHECK_2026-10-16.md).
+Run the app locally with the [startup and recovery guide](docs/STAGING.md). For the single-instance portfolio deployment, use the [release checks and launch guide](docs/DEPLOYMENT_HANDOFF.md).
 
-New: **CRM Studio** adds customizable CRM schemas, reviewed voice updates, Twenty/HubSpot/Salesforce adapters and workspace-scoped MCP. See [implementation status and setup](CRM_STUDIO.md) and the [command + speech fine-tuning workflow](training/README.md). Training tools are included; no fine-tuning job has been run yet.
+**CRM Studio** supports customizable CRM schemas, reviewed voice updates, optional CRM adapters and workspace-scoped MCP. The portfolio deployment uses Local CRM. Whisper fine-tuning experiments have run on public English/Malay speech and synthetic English CRM commands. The demo uses the baseline speech model. See [CRM Studio setup](CRM_STUDIO.md) and the [training workflow](training/README.md).
 
 Start with the [MVP walkthrough and credentials checklist](MVP_SETUP.md) to demonstrate the local app before connecting external accounts.
 

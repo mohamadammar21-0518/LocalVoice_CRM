@@ -1,0 +1,40 @@
+import { test, expect } from '@playwright/test';
+
+test('live call captures real fixture speech, supports mute and ends without losing conversation', async ({ page }, testInfo) => {
+  test.skip(!process.env.E2E_AUDIO_FILE, 'Requires synthetic microphone WAV');
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.getByPlaceholder('Username',{exact:true}).fill(process.env.LOCAL_ADMIN_USERNAME!);
+  await page.getByPlaceholder('Password',{exact:true}).fill(process.env.LOCAL_ADMIN_PASSWORD!);
+  await page.getByRole('button',{name:'Enter your workspace'}).click();
+  await expect(page.getByRole('navigation',{name:'Primary navigation'})).toBeVisible();
+  expect((await page.request.post('/api/trpc/dashboard.seed',{data:{json:null}})).ok()).toBeTruthy();
+  await page.getByRole('button',{name:'Voice',exact:true}).click();
+  await page.getByRole('button',{name:'Open live call',exact:true}).click();
+  await page.getByRole('button',{name:'Start call',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Mute',exact:true})).toBeEnabled();
+  const conversation=page.getByRole('log',{name:'Conversation messages'});
+  await expect(conversation.getByText('You',{exact:true})).toBeVisible({timeout:45_000});
+  await expect(conversation.getByText('Assistant',{exact:true})).toHaveCount(2,{timeout:45_000});
+  await page.getByRole('button',{name:'Mute',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Microphone muted');
+  const notes = async () => {
+    const response=await page.request.get('/api/trpc/interactions.list');
+    expect(response.ok()).toBeTruthy();return (await response.json()).result.data.json;
+  };
+  const beforeNotes=await notes();
+  await page.getByLabel('Correct a name or request').fill('Add a note for Maya Chen that the call acceptance budget is approved.');
+  await page.getByRole('button',{name:'Send correction',exact:true}).click();
+  await expect(page.getByText(/Pending change · readback incomplete|Ready for your decision/)).toBeVisible({timeout:30_000});
+  expect(await notes()).toHaveLength(beforeNotes.length);
+  await page.getByRole('button',{name:'Unmute',exact:true}).click();
+  await expect(page.getByRole('status')).not.toContainText('Microphone muted');
+  await page.getByText('Latest turn timing',{exact:true}).click();
+  await expect(page.getByText('Request → response',{exact:true})).toBeVisible();
+  const messageCount=await conversation.locator(':scope > div').count();
+  await page.getByRole('button',{name:'End call',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Reconnect call',exact:true})).toBeVisible();
+  await expect(conversation.locator(':scope > div')).toHaveCount(messageCount);
+  expect(await notes()).toHaveLength(beforeNotes.length);
+  await page.screenshot({path:testInfo.outputPath('live-call-ended.png'),fullPage:true});
+});

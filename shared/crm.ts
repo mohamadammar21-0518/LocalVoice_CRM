@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { practicalTemplates } from "./practicalTemplates";
 
 export const crmKey = z
   .string()
@@ -367,5 +368,6 @@ export const crmTemplates: { id: string; blueprint: Blueprint }[] = [
       ],
     }),
   },
+  ...practicalTemplates.map(t => ({ id: t.id, blueprint: blueprintSchema.parse(t.blueprint) })),
   ...twentyTemplates,
 ];

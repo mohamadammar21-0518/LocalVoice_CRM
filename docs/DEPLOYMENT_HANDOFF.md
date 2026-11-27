@@ -1,6 +1,41 @@
 # Deployment handoff
 
-Latest verification and remaining gates: [26 November release plan](RELEASE_PLAN_2026-11-26.md). Historical evidence: [4 November release status](RELEASE_STATUS_2026-11-04.md). Repeat independent checks with `pnpm release:verify`; use [the microphone checklist](MICROPHONE_ACCEPTANCE.md) for physical acceptance.
+## Portfolio candidate verified 28 November 2026
+
+Run one authenticated app instance with Local CRM, English-first dictation, live call, editable transcripts and reviewed changes. Use synthetic contacts. Production Compose enforces demo mode, which disables the external CRM adapters. English live recognition uses Vosk. Accurate dictation uses CPU int8 Whisper tiny. The experimental fine-tuned models have separate evaluation results and are outside this release.
+
+Seven browser scenarios passed together against the isolated database with real local speech, synthesis and planning services. Coverage includes login, editing and deletion, mobile layouts, templates, Connections, a synthetic live call, transcript correction and a confirmed note, and ambiguous names with discard and selection. The staging HTTPS check passed for login, secure cookies, authenticated workspace reads and all four dependencies. See [live call acceptance](LIVE_CALL_ACCEPTANCE_2026-11-28.md) and the [physical microphone checklist](MICROPHONE_ACCEPTANCE.md).
+
+| Local image | Tested local repository SHA-256 digest |
+| --- | --- |
+| App and migration | `887a7950666a325366cd2e7aefa1c22db0ef53e6cf05af9e190e82804516e5b1` |
+| Speech | `0baed99af1056cef0114e852c464d1d7e098c66943c569a802521a608ac8c70e` |
+| TTS | `b75867b6ab0f9dc9a1c527e220c0b7453d6cd43ff657ee591ded349ec6b4c772` |
+| MySQL | `6ea90827b1100f8f2ae306a539f86d2c264a26ed435a2a9f75551dd5c3aeb242` |
+
+The app/migration image passed the 28 November scan for fixable high and critical vulnerabilities. The unchanged speech and TTS digests passed the [previous scans](RELEASE_RC_FINAL_2026-11-27.md). The production dependency audit reported zero known vulnerabilities. MySQL is listed for identity only. Local acceptance used the host Ollama service. Verify the containerized Ollama image and MySQL on the target. These local digest records do not establish registry availability.
+
+## First launch on a Linux host
+
+1. Push the reviewed commit and obtain a passing clean release-gates run. Build, scan and publish the approved images to your chosen registry, record the resulting registry digests and keep the previous release references. Use the same runtime digest for app and migration if using the same image. Choose a host architecture supported by those images.
+2. Provision the public HTTPS origin, trusted certificate, private secrets, storage and budget alerts. From the release checkout, prepare a private `.env.production` from `.env.production.example`. Set all six image references, database credentials and backup key. Put the readable PFX at `TLS_DIRECTORY/site.pfx`. Keep an off-host copy of the backup key with restricted access.
+3. Copy the tested Piper ONNX and JSON files plus the Vosk English model directory to `models/`, preserving paths. Run `sha256sum -c docs/portfolio-models.sha256` from the checkout. This manifest covers the mounted English voice assets. Whisper downloads its baseline to a persistent cache on first speech startup. The host needs outbound model access for first startup.
+4. Use Node 22 and the pinned pnpm with development tools installed for the source preflight. Run the following from the checkout. The config check runs before containers start. The Ollama commands populate its persistent model volume.
+
+```sh
+set -e
+DOTENV_CONFIG_PATH=.env.production corepack pnpm deployment:preflight --compose
+dc() { docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.production.yml "$@"; }
+dc config --quiet
+dc pull
+dc up -d --no-build ollama
+dc exec -T ollama ollama pull qwen2.5-coder:1.5b
+dc exec -T ollama ollama pull nomic-embed-text
+dc up -d --no-build --wait --wait-timeout 600
+node --env-file=.env.production scripts/check-deployment.mjs
+```
+
+5. Exercise the [microphone checklist](MICROPHONE_ACCEPTANCE.md) at the actual domain using synthetic contacts. Record a correction, a confirmed save, a cancellation and a live-call turn. Complete an off-host backup and restore drill, confirm monitoring and billing alerts, and record the target's response times before opening access.
 
 This checkout is prepared for a **single-instance pilot**, subject to the remaining checks below. Passing local tests is not permission to describe an unprovisioned public service as deployed or production-ready.
 

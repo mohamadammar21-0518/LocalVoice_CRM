@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateProductionConfig } from './production-config.mjs';
 const valid = () => ({
-  ...Object.fromEntries(['APP_IMAGE','MIGRATION_IMAGE','SPEECH_IMAGE','TTS_IMAGE','OLLAMA_IMAGE'].map(key => [key, `registry.local/image@sha256:${'a'.repeat(64)}`])),
+  ...Object.fromEntries(['APP_IMAGE','MIGRATION_IMAGE','SPEECH_IMAGE','TTS_IMAGE','OLLAMA_IMAGE','MYSQL_IMAGE'].map(key => [key, `registry.local/image@sha256:${'a'.repeat(64)}`])),
   NODE_ENV: 'production', DEMO_MODE: 'true', APP_REPLICA_COUNT: '1',
   OLLAMA_BASE_URL: 'http://ollama:11434', WHISPER_SERVER_URL: 'http://speech:8001', TTS_SERVER_URL: 'http://tts:8002',
   TLS_DIRECTORY: '/opt/localvoice/tls', HTTPS_PFX_PASSWORD: 'fixture-certificate-password',

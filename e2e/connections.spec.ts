@@ -1,0 +1,32 @@
+import { test, expect } from '@playwright/test';
+
+test('Connections distinguishes configuration from access and preserves local settings', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Username', {exact:true}).fill(process.env.LOCAL_ADMIN_USERNAME!);
+  await page.getByPlaceholder('Password', {exact:true}).fill(process.env.LOCAL_ADMIN_PASSWORD!);
+  await page.getByRole('button', {name:'Enter your workspace'}).click();
+  await expect(page.getByRole('navigation', {name:'Primary navigation'})).toBeVisible();
+  const name=`Connections acceptance ${Date.now()}`;
+  const response=await page.request.post('/api/trpc/studio.create',{data:{json:{name,objects:[{key:'customers',label:'Customer',plural:'Customers',fields:[{key:'name',label:'Name',type:'text',required:true}]}]}}});
+  expect(response.ok()).toBeTruthy();
+  await page.reload();
+  await page.getByRole('button',{name:'Templates & Studio',exact:true}).click();
+  await page.locator('.studio-workspace').filter({hasText:name}).click();
+  await page.getByRole('tab',{name:'connections',exact:true}).click();
+  await expect(page.getByText('Active provider: Local CRM',{exact:true})).toBeVisible();
+  await expect(page.getByText('Local CRM needs no field mapping.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Preview Twenty provisioning',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Inspect selected provider schema',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Schema received for local'})).toBeVisible();
+  await page.getByText('Advanced mapping JSON',{exact:true}).click();
+  const json=page.getByRole('textbox',{name:'Object and field mappings'});
+  await json.fill('{invalid');
+  await expect(page.getByRole('button',{name:'Save connection settings',exact:true})).toBeDisabled();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await json.fill('{}');
+  await page.getByRole('button',{name:'Save connection settings',exact:true}).click();
+  await expect(page.getByText('Connection settings saved',{exact:true})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)).toBe(false);
+  await page.screenshot({path:testInfo.outputPath('connections-mobile.png'),fullPage:true});
+});

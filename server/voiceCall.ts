@@ -141,7 +141,7 @@ export class VoiceCalls {
       (a.type !== "add_note" || a.note?.trim()) && (a.type !== "create_follow_up" || (a.taskTitle?.trim() && a.dueDate)));
     if (!supported) {
       await this.deps.reject(ctx.user!.id, turn.sessionId);
-      return { text: "I need the exact contact and complete details before making this change. Please include the contact name, the note or follow-up, and a date if needed. Custom record edits and deletions still need the CRM Studio or Salesforce review screen." };
+      return { text: "I need the exact contact and complete details before making this change. Please include the contact name, the note or follow-up, and a date if needed. For template record creation, editing or deletion, choose a Studio workspace and object before starting the call." };
     }
     const details = proposal.actions.map(a => a.type === "add_note" ? `Add a note to ${a.contactName}: ${a.note}.`
       : a.type === "create_follow_up" ? `Create a follow-up for ${a.contactName}: ${a.taskTitle}, due ${a.dueDate} at 9 AM in ${proposal.timezone}.`
