@@ -6,6 +6,12 @@ LocalVoice turns spoken CRM requests into live transcripts, grounded answers, an
 
 > **Portfolio project:** this repository demonstrates applied AI engineering, voice UX, full-stack development, CRM integrations, and production safeguards. It is ready for local demos and continued hardening; complete the deployment checklist and an organization-specific security review before using real customer data in production.
 
+## Start with the code
+
+- [Voice request routing](server/voiceRouter.ts) connects transcription, voice turns, and action confirmation.
+- [Action confirmation](server/voiceActions.ts) checks session ownership and records confirmed writes in a transaction.
+- [Grounding tests](server/voice.grounding.test.ts) exercise answers and actions against CRM data.
+
 ## Why this project matters
 
 Most voice demos stop after converting audio into text. LocalVoice follows the complete business workflow: capture speech, understand the request, retrieve CRM records, propose a safe action, ask for confirmation, save the result transactionally, and speak the response back.
